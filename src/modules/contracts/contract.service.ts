@@ -161,6 +161,20 @@ export async function createContractForEmployee(
   const existingCount = await prisma.contract.count();
   const contractCode = `HDLD-${new Date().getFullYear()}-${String(existingCount + 101).padStart(3, '0')}`;
 
+  const history = await prisma.contract.findMany({
+    where: { employeeId: employee.id },
+    select: {
+      id: true,
+      contractCode: true,
+      version: true,
+      contractType: true,
+      status: true,
+      position: true,
+      baseSalary: true,
+    },
+    orderBy: [{ createdAt: 'desc' }],
+  });
+
   const aiReview = await analyzeContractWithAi({
     title: input.title,
     contractType: input.contractType,
@@ -170,6 +184,8 @@ export async function createContractForEmployee(
     startDate,
     endDate,
     clausesJson,
+    history,
+    actorRole: actor.role,
   });
 
   const snap = input.submitToDirector
@@ -406,6 +422,20 @@ export async function runContractAiReview(actor: SessionActor, id: string) {
     ? diffContractTerms(contract.parentContract, contract)
     : undefined;
 
+  const history = await prisma.contract.findMany({
+    where: { employeeId: contract.employeeId, NOT: { id: contract.id } },
+    select: {
+      id: true,
+      contractCode: true,
+      version: true,
+      contractType: true,
+      status: true,
+      position: true,
+      baseSalary: true,
+    },
+    orderBy: [{ createdAt: 'desc' }],
+  });
+
   const review = await analyzeContractWithAi({
     title: contract.title,
     contractType: contract.contractType,
@@ -416,6 +446,8 @@ export async function runContractAiReview(actor: SessionActor, id: string) {
     endDate: contract.endDate,
     clausesJson: contract.clausesJson,
     diffs,
+    history,
+    actorRole: actor.role,
   });
 
   await prisma.contract.update({

@@ -296,3 +296,16 @@ model AuditLog {
   entryHash   String
   createdAt   DateTime @default(now())
 }
+
+model AiInvocationLog {
+  id              String   @id @default(cuid())
+  feature         String   @db.VarChar(100)
+  provider        String   @db.VarChar(30)
+  modelName       String   @db.VarChar(100)
+  status          String   @db.VarChar(30)
+  latencyMs       Int
+  promptTokens    Int      @default(0)
+  candidateTokens Int      @default(0)
+  actorRole       Role?
+  createdAt       DateTime @default(now())
+}

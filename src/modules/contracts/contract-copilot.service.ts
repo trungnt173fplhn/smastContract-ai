@@ -9,12 +9,15 @@ import type { PolicyAiAnalysisResult } from '@/modules/policy-radar/policy-radar
 import type { AiContractReviewResult } from './contract-ai.service';
 import {
   askContractCopilot,
+  extractContractDraftFromPdfScan,
   extractContractDraftFromText,
   generateDirectorExecutiveBrief,
+  generateEmployeePlainDigest,
   suggestContractRedlinesWithAi,
+  suggestDeptHeadEvaluationWithAi,
 } from './contract-ai-copilot';
 import { extractPlainTextFromUploadedDocument } from './contract-document-parser';
-import { diffContractTerms, parseClausesJson } from './contract.domain';
+import { computeDaysUntilExpiry, diffContractTerms, parseClausesJson } from './contract.domain';
 
 async function loadRecentPolicyNotices(onlyNew: boolean) {
   const rows = await prisma.policyUpdate.findMany({
@@ -76,6 +79,7 @@ export async function getContractRedlineSuggestions(
     clausesJson: contract.clausesJson,
     instruction,
     policyNotices,
+    actorRole: actor.role,
   });
 
   await recordAuditLog({
@@ -206,6 +210,7 @@ export async function getContractExecutiveBrief(actor: SessionActor, contractId:
       : null,
     aiReview: parsedAiReview,
     policyNotices,
+    actorRole: actor.role,
   });
 }
 
@@ -223,11 +228,19 @@ export async function parseUploadedContractDraft(
       ? extractPlainTextFromUploadedDocument(input.fileName, input.buffer)
       : '');
 
-  if (!extractedText || extractedText.length < 20) {
+  const isPdfScanFallback =
+    !input.rawText?.trim() &&
+    Boolean(input.buffer) &&
+    Boolean(input.fileName?.toLowerCase().endsWith('.pdf')) &&
+    extractedText.length < 80;
+
+  if (!isPdfScanFallback && (!extractedText || extractedText.length < 20)) {
     throw new Error('EMPTY_DOCUMENT_TEXT');
   }
 
-  const result = await extractContractDraftFromText(extractedText);
+  const result = isPdfScanFallback
+    ? await extractContractDraftFromPdfScan(input.buffer!, actor.role)
+    : await extractContractDraftFromText(extractedText, actor.role);
 
   await recordAuditLog({
     actorId: actor.id,
@@ -238,10 +251,70 @@ export async function parseUploadedContractDraft(
     entityId: input.fileName ?? 'raw-text',
     details: {
       provider: result.provider,
+      visionPdfFallback: isPdfScanFallback,
       detectedType: result.extracted.contractType,
       clauseCount: result.extracted.clauses.length,
     },
   });
 
   return result;
+}
+
+export async function getDeptHeadRenewalAssist(actor: SessionActor, contractId: string) {
+  if (actor.role !== 'DEPT_HEAD') {
+    throw new Error('FORBIDDEN');
+  }
+
+  const contract = await prisma.contract.findUnique({
+    where: { id: contractId },
+    include: { employee: true },
+  });
+  if (!contract) throw new Error('NOT_FOUND');
+  if (!actor.departmentId || contract.employee.departmentId !== actor.departmentId) {
+    throw new Error('FORBIDDEN');
+  }
+
+  const priorFixedCount = await prisma.contract.count({
+    where: {
+      employeeId: contract.employeeId,
+      contractType: { in: ['FIXED_TERM_12M', 'FIXED_TERM_24M'] },
+      status: { notIn: ['DRAFT', 'REJECTED'] },
+    },
+  });
+
+  return suggestDeptHeadEvaluationWithAi({
+    contractCode: contract.contractCode,
+    contractType: contract.contractType,
+    position: contract.position,
+    departmentName: contract.departmentName,
+    baseSalary: contract.baseSalary,
+    allowance: contract.allowance,
+    daysUntilExpiry: computeDaysUntilExpiry(contract.endDate),
+    priorFixedCount,
+    actorRole: actor.role,
+  });
+}
+
+export async function getEmployeePlainDigest(actor: SessionActor, contractId: string) {
+  const contract = await prisma.contract.findUnique({
+    where: { id: contractId },
+    include: { employee: true },
+  });
+  if (!contract) throw new Error('NOT_FOUND');
+  if (!canAccessEmployeeRecord(actor, contract.employee)) {
+    throw new Error('FORBIDDEN');
+  }
+
+  return generateEmployeePlainDigest({
+    contractCode: contract.contractCode,
+    title: contract.title,
+    contractType: contract.contractType,
+    position: contract.position,
+    baseSalary: contract.baseSalary,
+    allowance: contract.allowance,
+    startDate: contract.startDate,
+    endDate: contract.endDate,
+    clauses: parseClausesJson(contract.clausesJson),
+    actorRole: actor.role,
+  });
 }

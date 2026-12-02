@@ -90,3 +90,44 @@ export async function listAuditLogsWithIntegrity() {
     integrity: { valid, totalEntries: entries.length, brokenAtId },
   };
 }
+
+export async function getAiFinOpsSummary() {
+  const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000);
+  const logs = await prisma.aiInvocationLog.findMany({
+    orderBy: [{ createdAt: 'desc' }],
+    take: 200,
+  });
+
+  const last24hCount = logs.filter((l) => l.createdAt >= since24h).length;
+  const geminiCalls = logs.filter((l) => l.provider === 'gemini' && l.status === 'SUCCESS');
+  const fallbackCalls = logs.filter((l) => l.provider !== 'gemini' || l.status !== 'SUCCESS');
+  const avgLatencyMs =
+    geminiCalls.length > 0
+      ? Math.round(geminiCalls.reduce((sum, l) => sum + l.latencyMs, 0) / geminiCalls.length)
+      : 0;
+  const totalPromptTokens = logs.reduce((sum, l) => sum + l.promptTokens, 0);
+  const totalCandidateTokens = logs.reduce((sum, l) => sum + l.candidateTokens, 0);
+
+  const byFeature: Record<string, number> = {};
+  const byRole: Record<string, number> = {};
+  for (const log of logs) {
+    byFeature[log.feature] = (byFeature[log.feature] ?? 0) + 1;
+    const roleKey = log.actorRole ?? 'SYSTEM';
+    byRole[roleKey] = (byRole[roleKey] ?? 0) + 1;
+  }
+
+  return {
+    totalCalls: logs.length,
+    last24hCount,
+    dailyQuotaThreshold: 500,
+    quotaWarning: last24hCount >= 400,
+    geminiSuccessCount: geminiCalls.length,
+    fallbackCount: fallbackCalls.length,
+    avgLatencyMs,
+    totalPromptTokens,
+    totalCandidateTokens,
+    byFeature,
+    byRole,
+    recentLogs: logs.slice(0, 20),
+  };
+}

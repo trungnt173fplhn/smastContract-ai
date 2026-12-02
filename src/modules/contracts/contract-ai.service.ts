@@ -1,4 +1,4 @@
-import type { ContractType } from '@prisma/client';
+import type { ContractStatus, ContractType, Role } from '@prisma/client';
 import { callGeminiJson } from '@/core/ai/gemini-client';
 import {
   formatCurrencyVnd,
@@ -7,12 +7,23 @@ import {
   type ContractDiffItem,
 } from './contract.domain';
 
+export interface HistoryContractSummary {
+  id: string;
+  contractCode: string;
+  version: number;
+  contractType: ContractType;
+  status: ContractStatus;
+  position: string;
+  baseSalary: number;
+}
+
 export interface AiClauseFinding {
   clauseRef: string;
   riskLevel: 'low' | 'medium' | 'high';
   title: string;
   explanation: string;
   recommendation: string;
+  legalBasis?: string;
 }
 
 export interface AiContractReviewResult {
@@ -163,6 +174,76 @@ function runRuleBasedReview(input: {
   };
 }
 
+/**
+ * Evaluates cross-version compliance rules under Vietnam Labor Code 2019 (Điều 20, Điều 25)
+ * across an employee's historical contracts.
+ */
+export function evaluateLineageCompliance(
+  current: {
+    contractType: ContractType;
+    position: string;
+    baseSalary: number;
+  },
+  history: HistoryContractSummary[],
+): AiClauseFinding[] {
+  const lineageFindings: AiClauseFinding[] = [];
+  if (!history.length) return lineageFindings;
+
+  const fixedTermTypes: ContractType[] = ['FIXED_TERM_12M', 'FIXED_TERM_24M'];
+  const priorFixedCount = history.filter(
+    (h) => fixedTermTypes.includes(h.contractType) && h.status !== 'DRAFT' && h.status !== 'REJECTED',
+  ).length;
+
+  if (fixedTermTypes.includes(current.contractType) && priorFixedCount >= 2) {
+    lineageFindings.push({
+      clauseRef: 'Loại hợp đồng (Xuyên phiên bản)',
+      riskLevel: 'high',
+      title: 'Vi phạm tiềm ẩn Điều 20 BLLĐ 2019 (Tái ký XĐTH lần 3)',
+      explanation: `Nhân sự đã có ${priorFixedCount} hợp đồng xác định thời hạn trước đó. Theo Khoản 2 Điều 20 Bộ luật Lao động 2019, khi ký tiếp lần thứ 3 phải chuyển sang Hợp đồng Không xác định thời hạn.`,
+      recommendation: 'Đổi loại hợp đồng sang Hợp đồng Lao động Không xác định thời hạn (INDEFINITE).',
+      legalBasis: 'Điều 20 Bộ luật Lao động 2019',
+    });
+  }
+
+  const hadPriorWork = history.some(
+    (h) =>
+      (h.contractType === 'PROBATION' ||
+        fixedTermTypes.includes(h.contractType) ||
+        h.contractType === 'INDEFINITE') &&
+      h.status !== 'DRAFT' &&
+      h.status !== 'REJECTED' &&
+      h.position.toLowerCase() === current.position.toLowerCase(),
+  );
+  if (current.contractType === 'PROBATION' && hadPriorWork) {
+    lineageFindings.push({
+      clauseRef: 'Loại hợp đồng (Điều kiện Thử việc)',
+      riskLevel: 'high',
+      title: 'Cảnh báo Điều 25 BLLĐ 2019 — Ký thử việc lặp lại cùng vị trí',
+      explanation: `Nhân sự đã có tiền sử thử việc hoặc hợp đồng chính thức ở vị trí "${current.position}". Pháp luật chỉ cho phép thử việc 1 lần đối với 1 công việc.`,
+      recommendation: 'Chuyển sang Hợp đồng Lao động chính thức thay vì thử việc lần 2.',
+      legalBasis: 'Điều 25 Bộ luật Lao động 2019',
+    });
+  }
+
+  if (current.contractType === 'SALARY_INCREASE') {
+    const activeBase = history.find(
+      (h) => (h.status === 'ACTIVE' || h.status === 'EXPIRING_SOON') && h.baseSalary > 0,
+    );
+    if (activeBase && current.baseSalary <= activeBase.baseSalary) {
+      lineageFindings.push({
+        clauseRef: 'Điều chỉnh lương (Tăng lương)',
+        riskLevel: 'high',
+        title: 'Mức lương mới không cao hơn hợp đồng đang hiệu lực',
+        explanation: `HĐ hiện hành (${activeBase.contractCode}) đang có lương CB ${formatCurrencyVnd(activeBase.baseSalary)}, trong khi phụ lục tăng lương ghi ${formatCurrencyVnd(current.baseSalary)}.`,
+        recommendation: 'Kiểm tra lại con số lương cơ bản mới trước khi trình Giám đốc ký số.',
+        legalBasis: 'Điều 33 Bộ luật Lao động 2019',
+      });
+    }
+  }
+
+  return lineageFindings;
+}
+
 export async function analyzeContractWithAi(input: {
   title: string;
   contractType: ContractType;
@@ -173,13 +254,23 @@ export async function analyzeContractWithAi(input: {
   endDate: Date | null;
   clausesJson: string;
   diffs?: ContractDiffItem[];
+  history?: HistoryContractSummary[];
+  actorRole?: Role;
 }): Promise<AiContractReviewResult> {
   const baseline = runRuleBasedReview(input);
+  const lineageFindings = evaluateLineageCompliance(
+    {
+      contractType: input.contractType,
+      position: input.position,
+      baseSalary: input.baseSalary,
+    },
+    input.history ?? [],
+  );
 
   const prompt = [
     'Bạn là trợ lý pháp chế AI chuyên về Bộ luật Lao động Việt Nam 2019.',
     'Hãy phân tích ngắn gọn hợp đồng dưới đây và trả về JSON thuần với cấu trúc:',
-    '{"overallScore": number, "overallRisk": "low"|"medium"|"high", "summary": string, "findings": [{"clauseRef": string, "riskLevel": "low"|"medium"|"high", "title": string, "explanation": string, "recommendation": string}]}',
+    '{"overallScore": number, "overallRisk": "low"|"medium"|"high", "summary": string, "findings": [{"clauseRef": string, "riskLevel": "low"|"medium"|"high", "title": string, "explanation": string, "recommendation": string, "legalBasis": string}]}',
     `Tiêu đề: ${input.title}`,
     `Loại HĐ: ${getContractTypeLabel(input.contractType)}`,
     `Chức danh: ${input.position}`,
@@ -187,29 +278,45 @@ export async function analyzeContractWithAi(input: {
     `Từ ${input.startDate.toISOString().slice(0, 10)} đến ${input.endDate ? input.endDate.toISOString().slice(0, 10) : 'Không thời hạn'}`,
     `Điều khoản: ${input.clausesJson}`,
     input.diffs?.length ? `Thay đổi khi gia hạn: ${JSON.stringify(input.diffs)}` : '',
+    input.history?.length ? `Lịch sử HĐ trước đó của NLĐ: ${JSON.stringify(input.history)}` : '',
   ].join('\n');
 
-  const parsed = await callGeminiJson<Partial<AiContractReviewResult>>(prompt);
-  if (
+  const parsed = await callGeminiJson<Partial<AiContractReviewResult>>(prompt, 12000, {
+    feature: 'contract_ai_review',
+    actorRole: input.actorRole,
+  });
+
+  const baseResult: AiContractReviewResult =
     parsed &&
     typeof parsed.overallScore === 'number' &&
     typeof parsed.summary === 'string' &&
     Array.isArray(parsed.findings) &&
     parsed.findings.length > 0
-  ) {
-    return {
-      advisoryOnly: true,
-      provider: 'gemini',
-      overallScore: Math.max(0, Math.min(100, Math.round(parsed.overallScore))),
-      overallRisk:
-        parsed.overallRisk === 'high' || parsed.overallRisk === 'medium'
-          ? parsed.overallRisk
-          : 'low',
-      summary: parsed.summary,
-      findings: parsed.findings,
-      analyzedAt: new Date().toISOString(),
-    };
+      ? {
+          advisoryOnly: true,
+          provider: 'gemini',
+          overallScore: Math.max(0, Math.min(100, Math.round(parsed.overallScore))),
+          overallRisk:
+            parsed.overallRisk === 'high' || parsed.overallRisk === 'medium'
+              ? parsed.overallRisk
+              : 'low',
+          summary: parsed.summary,
+          findings: parsed.findings,
+          analyzedAt: new Date().toISOString(),
+        }
+      : baseline;
+
+  if (lineageFindings.length === 0) {
+    return baseResult;
   }
 
-  return baseline;
+  const combinedFindings = [...lineageFindings, ...baseResult.findings];
+  const penalty = lineageFindings.length * 18;
+  return {
+    ...baseResult,
+    overallScore: Math.max(35, baseResult.overallScore - penalty),
+    overallRisk: 'high',
+    summary: `Phát hiện ${lineageFindings.length} cảnh báo pháp lý xuyên phiên bản (BLLĐ 2019). ${baseResult.summary}`,
+    findings: combinedFindings,
+  };
 }

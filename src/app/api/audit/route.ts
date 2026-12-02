@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getCurrentActor } from '@/core/security/auth';
-import { listAuditLogsWithIntegrity } from '@/modules/audit/audit.service';
+import { getAiFinOpsSummary, listAuditLogsWithIntegrity } from '@/modules/audit/audit.service';
 
 export async function GET() {
   const actor = await getCurrentActor();
@@ -12,6 +12,6 @@ export async function GET() {
     );
   }
 
-  const result = await listAuditLogsWithIntegrity();
-  return NextResponse.json(result);
+  const [audit, finOps] = await Promise.all([listAuditLogsWithIntegrity(), getAiFinOpsSummary()]);
+  return NextResponse.json({ ...audit, finOps });
 }

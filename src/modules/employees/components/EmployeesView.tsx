@@ -1,9 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { CheckCircle2, Download, FilePlus2, Lock, Search, UserPlus, Users } from 'lucide-react';
+import { CheckCircle2, Download, FilePlus2, Lock, ScanLine, Search, Sparkles, UserPlus, Users } from 'lucide-react';
 import type { SessionActor } from '@/core/security/rbac';
 
 export interface EmployeeRow {
@@ -75,6 +75,13 @@ export function EmployeesView({
   const [search, setSearch] = useState('');
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [submitting, setSubmitting] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
+  const [ocrLoading, setOcrLoading] = useState(false);
+
+  useEffect(() => {
+    setHydrated(true);
+  }, []);
+  const [ocrNotice, setOcrNotice] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
@@ -390,6 +397,98 @@ export function EmployeesView({
               {errorMsg}
             </div>
           )}
+
+          <div className="rounded-xl border border-teal-300 bg-teal-50/70 p-3.5 space-y-2 dark:border-teal-500/40 dark:bg-teal-950/30">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <ScanLine className="h-4 w-4 text-teal-700 dark:text-teal-300" />
+                <span className="text-xs font-bold text-teal-950 dark:text-teal-100">
+                  AI Vision OCR — Quét ảnh CCCD tự điền (Xử lý trong RAM, không lưu ảnh thô)
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <label className="inline-flex min-h-[32px] cursor-pointer items-center gap-1.5 rounded-lg bg-teal-700 px-3 text-[11px] font-semibold text-white hover:bg-teal-600">
+                  <Sparkles className="h-3.5 w-3.5" />
+                  {ocrLoading ? 'Đang đọc CCCD...' : 'Tải ảnh CCCD (JPG/PNG)'}
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    className="hidden"
+                    disabled={ocrLoading}
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      setOcrLoading(true);
+                      setOcrNotice(null);
+                      try {
+                        const fd = new FormData();
+                        fd.append('file', file);
+                        const res = await fetch('/api/employees/ocr-id', {
+                          method: 'POST',
+                          body: fd,
+                        });
+                        const data = await res.json();
+                        if (res.ok && data.extracted) {
+                          setForm((prev) => ({
+                            ...prev,
+                            fullName: data.extracted.fullName ?? prev.fullName,
+                            nationalId: data.extracted.nationalId ?? prev.nationalId,
+                            dateOfBirth: data.extracted.dateOfBirth ?? prev.dateOfBirth,
+                            address: data.extracted.address ?? prev.address,
+                          }));
+                          setOcrNotice(
+                            `Đã điền tự động từ CCCD (${data.provider === 'gemini-vision' ? 'Gemini Vision' : 'OCR'}) — vui lòng đối chiếu lại trước khi gửi.`,
+                          );
+                        }
+                      } finally {
+                        setOcrLoading(false);
+                      }
+                    }}
+                  />
+                </label>
+                <button
+                  type="button"
+                  disabled={!hydrated || ocrLoading}
+                  data-testid="ocr-sample-btn"
+                  onClick={async () => {
+                    setOcrLoading(true);
+                    setOcrNotice(null);
+                    try {
+                      const res = await fetch('/api/employees/ocr-id', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                          sampleText:
+                            'Số CCCD: 079200008899\nHọ và tên: Lê Hoàng Phúc\nNgày sinh: 15/08/2000\nNơi thường trú: 120 Nguyễn Huệ, Quận 1, TP. Hồ Chí Minh',
+                        }),
+                      });
+                      const data = await res.json();
+                      if (res.ok && data.extracted) {
+                        setForm((prev) => ({
+                          ...prev,
+                          fullName: data.extracted.fullName ?? prev.fullName,
+                          nationalId: data.extracted.nationalId ?? prev.nationalId,
+                          dateOfBirth: data.extracted.dateOfBirth ?? prev.dateOfBirth,
+                          address: data.extracted.address ?? prev.address,
+                        }));
+                        setOcrNotice('Đã trích xuất mẫu CCCD demo vào Bước 1 & Bước 2.');
+                      }
+                    } finally {
+                      setOcrLoading(false);
+                    }
+                  }}
+                  className="inline-flex min-h-[32px] cursor-pointer items-center gap-1 rounded-lg border border-teal-400 bg-white px-2.5 text-[11px] font-semibold text-teal-900 hover:bg-teal-100 dark:border-teal-500/40 dark:bg-slate-900 dark:text-teal-200"
+                >
+                  Thử OCR mẫu
+                </button>
+              </div>
+            </div>
+            {ocrNotice && (
+              <p className="text-[11px] font-medium text-teal-900 dark:text-teal-200">
+                {ocrNotice}
+              </p>
+            )}
+          </div>
 
           {step === 1 && (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

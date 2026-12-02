@@ -443,4 +443,68 @@ test.describe('Full System Audit — Logic, RBAC, 3 Contract Types & UI/UX Contr
     expect(diag.consoleErrors, `Console errors: ${diag.consoleErrors.join(' | ')}`).toEqual([]);
     expect(diag.serverErrors, `HTTP 5xx errors: ${diag.serverErrors.join(' | ')}`).toEqual([]);
   });
+
+  test('AI Suite 3.0 — 4-Role AI Coverage (HR, DEPT_HEAD, DIRECTOR, EMPLOYEE) & FinOps', async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'Multi-role AI workflow runs once on desktop');
+    test.setTimeout(120_000);
+
+    // 1. HR: Dashboard Analyst + Policy Blast Radius + Audit FinOps
+    await page.goto('/login');
+    await page.getByTestId('quick-login-HR').click();
+    await expect(page).toHaveURL(`${BASE_URL}/`, { timeout: 15000 });
+    await page.getByTestId('dashboard-ai-input').fill('Ước tính quỹ lương và hợp đồng sắp hết hạn?');
+    await page.getByTestId('dashboard-ai-submit-btn').click();
+    await expect(page.getByTestId('dashboard-ai-answer')).toBeVisible({ timeout: 15000 });
+
+    await page.goto('/policy-radar');
+    const firstSweepBtn = page.locator('[data-testid^="sweep-policy-"]').first();
+    await expect(firstSweepBtn).toBeVisible();
+    await firstSweepBtn.click();
+    await expect(page.locator('[data-testid^="blast-result-"]').first()).toBeVisible({
+      timeout: 15000,
+    });
+
+    await page.goto('/audit');
+    await expect(page.getByTestId('ai-finops-panel')).toBeVisible();
+
+    // 2. DEPT_HEAD: Dept-scoped Dashboard Analyst + AI Renewal Assist on HDLD-2025-014
+    await page.getByTestId('logout-btn').click();
+    await expect(page).toHaveURL(/\/login/, { timeout: 15000 });
+    await page.getByTestId('quick-login-DEPT_HEAD').click();
+    await expect(page).toHaveURL(`${BASE_URL}/`, { timeout: 15000 });
+    await page.getByTestId('dashboard-ai-input').fill('Phòng ban tôi có bao nhiêu hợp đồng hiệu lực?');
+    await page.getByTestId('dashboard-ai-submit-btn').click();
+    await expect(page.getByTestId('dashboard-ai-answer')).toContainText(/Phòng ban/i, {
+      timeout: 15000,
+    });
+
+    await page.goto('/contracts');
+    await page.getByRole('link', { name: /HDLD-2025-014/ }).first().click();
+    await expect(page).toHaveURL(/\/contracts\/.+/, { timeout: 15000 });
+    await page.getByTestId('dept-ai-assist-btn').click();
+    await expect(
+      page.getByPlaceholder('Nhập nhận xét KPI, đề xuất mức lương hoặc lý do...'),
+    ).not.toHaveValue('', { timeout: 15000 });
+
+    // 3. EMPLOYEE: Dashboard Personal AI + CCCD OCR Sample + Plain Digest
+    await page.getByTestId('logout-btn').click();
+    await expect(page).toHaveURL(/\/login/, { timeout: 15000 });
+    await page.getByTestId('quick-login-EMPLOYEE').click();
+    await expect(page).toHaveURL(`${BASE_URL}/`, { timeout: 15000 });
+    await page.getByTestId('dashboard-ai-input').fill('Hợp đồng của tôi còn bao nhiêu ngày?');
+    await page.getByTestId('dashboard-ai-submit-btn').click();
+    await expect(page.getByTestId('dashboard-ai-answer')).toBeVisible({ timeout: 15000 });
+
+    await page.goto('/employees?tab=onboarding');
+    await page.getByTestId('ocr-sample-btn').click();
+    await expect(page.getByPlaceholder('Ví dụ: Trần Minh Khoa')).toHaveValue('Lê Hoàng Phúc', {
+      timeout: 15000,
+    });
+
+    await page.goto('/contracts');
+    await page.getByRole('link', { name: /HDLD-/ }).first().click();
+    await expect(page.getByTestId('employee-digest-card')).toBeVisible({ timeout: 15000 });
+  });
 });

@@ -1,5 +1,5 @@
-import type { ContractType, ContractStatus } from '@prisma/client';
-import { callGeminiJson } from '@/core/ai/gemini-client';
+import type { ContractType, ContractStatus, Role } from '@prisma/client';
+import { callGeminiJson, callGeminiMultimodalJson } from '@/core/ai/gemini-client';
 import type { AiContractReviewResult } from './contract-ai.service';
 import {
   formatCurrencyVnd,
@@ -216,6 +216,7 @@ export async function suggestContractRedlinesWithAi(input: {
   clausesJson: string;
   instruction?: string;
   policyNotices?: Array<{ title: string; recommendedClauseChanges: string }>;
+  actorRole?: Role;
 }): Promise<AiRedlineResult> {
   const clauses = parseClausesJson(input.clausesJson);
   const baseline = buildRuleBasedRedlines({
@@ -246,7 +247,7 @@ export async function suggestContractRedlinesWithAi(input: {
   const parsed = await callGeminiJson<{
     summary?: string;
     suggestions?: Array<Partial<AiRedlineSuggestion>>;
-  }>(prompt);
+  }>(prompt, 12000, { feature: 'contract_redline', actorRole: input.actorRole });
 
   if (parsed && Array.isArray(parsed.suggestions) && parsed.suggestions.length > 0) {
     const normalized: AiRedlineSuggestion[] = parsed.suggestions
@@ -379,7 +380,10 @@ export async function askContractCopilot(input: {
     `Câu hỏi hiện tại: ${input.question}`,
   ].join('\n');
 
-  const parsed = await callGeminiJson<Partial<AiCopilotAnswer>>(prompt);
+  const parsed = await callGeminiJson<Partial<AiCopilotAnswer>>(prompt, 12000, {
+    feature: 'contract_copilot',
+    actorRole: input.actorRole as Role,
+  });
   if (parsed && typeof parsed.answer === 'string' && parsed.answer.trim()) {
     return {
       advisoryOnly: true,
@@ -416,6 +420,7 @@ export async function generateDirectorExecutiveBrief(input: {
   } | null;
   aiReview: AiContractReviewResult | null;
   policyNotices: Array<{ title: string; impactLevel: string }>;
+  actorRole?: Role;
 }): Promise<DirectorExecutiveBrief> {
   const totalComp = input.baseSalary + input.allowance;
   const deltaSalary =
@@ -527,7 +532,7 @@ export async function generateDirectorExecutiveBrief(input: {
     headline?: string;
     highlights?: string[];
     complianceChecks?: string[];
-  }>(prompt);
+  }>(prompt, 12000, { feature: 'executive_brief', actorRole: input.actorRole });
 
   if (parsed && typeof parsed.headline === 'string' && Array.isArray(parsed.highlights)) {
     return {
@@ -640,32 +645,29 @@ function parseRuleBasedContractText(rawText: string): ExtractedContractDraftResu
   };
 }
 
-export async function extractContractDraftFromText(
-  rawText: string,
-): Promise<ExtractedContractDraftResult> {
-  const baseline = parseRuleBasedContractText(rawText);
-  const prompt = [
-    'Bạn là AI bóc tách hợp đồng lao động Việt Nam. Hãy đọc văn bản hợp đồng dưới đây và trích xuất cấu trúc JSON thuần:',
-    '{"title": string, "contractType": "PROBATION"|"FIXED_TERM_12M"|"FIXED_TERM_24M"|"INDEFINITE"|"SALARY_INCREASE"|"ADDENDUM", "position": string, "workLocation": string, "baseSalary": number, "allowance": number, "workingHours": string, "startDate": "YYYY-MM-DD", "endDate": "YYYY-MM-DD"|null, "clauses": [{"id": string, "title": string, "content": string}], "riskNotes": [string]}',
-    `Văn bản nguồn:\n${rawText.slice(0, 14_000)}`,
-  ].join('\n');
+const VALID_IMPORT_TYPES: ContractType[] = [
+  'PROBATION',
+  'FIXED_TERM_12M',
+  'FIXED_TERM_24M',
+  'INDEFINITE',
+  'SALARY_INCREASE',
+  'ADDENDUM',
+];
 
-  const parsed = await callGeminiJson<
-    Partial<ExtractedContractDraftResult['extracted']> & { riskNotes?: string[] }
-  >(prompt);
-
-  if (parsed && typeof parsed.title === 'string' && Array.isArray(parsed.clauses) && parsed.clauses.length > 0) {
-    const validTypes: ContractType[] = [
-      'PROBATION',
-      'FIXED_TERM_12M',
-      'FIXED_TERM_24M',
-      'INDEFINITE',
-      'SALARY_INCREASE',
-      'ADDENDUM',
-    ];
-    const ct = parsed.contractType && validTypes.includes(parsed.contractType)
-      ? parsed.contractType
-      : baseline.extracted.contractType;
+function normalizeGeminiExtractedDraft(
+  parsed: (Partial<ExtractedContractDraftResult['extracted']> & { riskNotes?: string[] }) | null,
+  baseline: ExtractedContractDraftResult,
+): ExtractedContractDraftResult {
+  if (
+    parsed &&
+    typeof parsed.title === 'string' &&
+    Array.isArray(parsed.clauses) &&
+    parsed.clauses.length > 0
+  ) {
+    const ct =
+      parsed.contractType && VALID_IMPORT_TYPES.includes(parsed.contractType)
+        ? parsed.contractType
+        : baseline.extracted.contractType;
     return {
       advisoryOnly: true,
       provider: 'gemini',
@@ -694,6 +696,175 @@ export async function extractContractDraftFromText(
         notes: baseline.extracted.notes,
       },
       riskNotes: Array.isArray(parsed.riskNotes) ? parsed.riskNotes : baseline.riskNotes,
+    };
+  }
+  return baseline;
+}
+
+const IMPORT_EXTRACT_PROMPT =
+  'Bạn là AI bóc tách hợp đồng lao động Việt Nam. Hãy đọc văn bản hợp đồng và trích xuất cấu trúc JSON thuần:\n' +
+  '{"title": string, "contractType": "PROBATION"|"FIXED_TERM_12M"|"FIXED_TERM_24M"|"INDEFINITE"|"SALARY_INCREASE"|"ADDENDUM", "position": string, "workLocation": string, "baseSalary": number, "allowance": number, "workingHours": string, "startDate": "YYYY-MM-DD", "endDate": "YYYY-MM-DD"|null, "clauses": [{"id": string, "title": string, "content": string}], "riskNotes": [string]}';
+
+export async function extractContractDraftFromText(
+  rawText: string,
+  actorRole?: Role,
+): Promise<ExtractedContractDraftResult> {
+  const baseline = parseRuleBasedContractText(rawText);
+  const prompt = `${IMPORT_EXTRACT_PROMPT}\nVăn bản nguồn:\n${rawText.slice(0, 14_000)}`;
+
+  const parsed = await callGeminiJson<
+    Partial<ExtractedContractDraftResult['extracted']> & { riskNotes?: string[] }
+  >(prompt, 12000, { feature: 'contract_import_text', actorRole });
+
+  return normalizeGeminiExtractedDraft(parsed, baseline);
+}
+
+export async function extractContractDraftFromPdfScan(
+  pdfBuffer: Buffer,
+  actorRole?: Role,
+): Promise<ExtractedContractDraftResult> {
+  const baseline = parseRuleBasedContractText(
+    'Hợp đồng Lao động 12 tháng (Bóc tách PDF Scan)\nĐiều 1. Công việc và địa điểm làm việc\nThực hiện công việc theo thỏa thuận.',
+  );
+
+  const parsed = await callGeminiMultimodalJson<
+    Partial<ExtractedContractDraftResult['extracted']> & { riskNotes?: string[] }
+  >(
+    [
+      { text: `${IMPORT_EXTRACT_PROMPT}\nHãy OCR trực tiếp các trang PDF scan đính kèm.` },
+      { inlineData: { mimeType: 'application/pdf', data: pdfBuffer.toString('base64') } },
+    ],
+    20000,
+    { feature: 'contract_import_pdf_vision', actorRole },
+  );
+
+  return normalizeGeminiExtractedDraft(parsed, baseline);
+}
+
+export interface DeptHeadAiAssistResult {
+  advisoryOnly: true;
+  provider: 'gemini' | 'rule-engine';
+  recommendedDecision: 'APPROVE_RENEWAL' | 'RECOMMEND_TERMINATION';
+  suggestedNote: string;
+  salaryGuidance: string;
+}
+
+export async function suggestDeptHeadEvaluationWithAi(input: {
+  contractCode: string;
+  contractType: ContractType;
+  position: string;
+  departmentName: string;
+  baseSalary: number;
+  allowance: number;
+  daysUntilExpiry: number | null;
+  priorFixedCount: number;
+  actorRole: Role;
+}): Promise<DeptHeadAiAssistResult> {
+  const salaryNote =
+    input.priorFixedCount >= 2
+      ? 'Lưu ý Điều 20 BLLĐ 2019: nếu tái ký lần này có thể cần chuyển sang Hợp đồng Không xác định thời hạn.'
+      : `Mức lương CB hiện tại ${formatCurrencyVnd(input.baseSalary)} + phụ cấp ${formatCurrencyVnd(input.allowance)} — nếu đạt KPI có thể đề xuất HR tăng thêm 8–12%.`;
+
+  const baseline: DeptHeadAiAssistResult = {
+    advisoryOnly: true,
+    provider: 'rule-engine',
+    recommendedDecision: 'APPROVE_RENEWAL',
+    suggestedNote: `Nhân sự vị trí ${input.position} (${input.departmentName}) hoàn thành tốt mục tiêu công việc giai đoạn vừa qua. Đề xuất HR chuẩn bị phương án gia hạn trước mốc ${input.daysUntilExpiry ?? 30} ngày và xem xét điều chỉnh thu nhập theo đánh giá KPI.`,
+    salaryGuidance: salaryNote,
+  };
+
+  const prompt = [
+    'Bạn là trợ lý quản trị nhân sự hỗ trợ Trưởng bộ phận viết nhận xét tái ký hợp đồng.',
+    'Trả về JSON thuần:',
+    '{"recommendedDecision": "APPROVE_RENEWAL"|"RECOMMEND_TERMINATION", "suggestedNote": string, "salaryGuidance": string}',
+    `Hợp đồng: ${input.contractCode} (${getContractTypeLabel(input.contractType)}), Vị trí: ${input.position}, Phòng: ${input.departmentName}`,
+    `Lương CB: ${input.baseSalary} VND, Phụ cấp: ${input.allowance} VND, Còn hạn: ${input.daysUntilExpiry ?? 'N/A'} ngày, Số HĐ XĐTH trước đó: ${input.priorFixedCount}`,
+  ].join('\n');
+
+  const parsed = await callGeminiJson<Partial<DeptHeadAiAssistResult>>(prompt, 12000, {
+    feature: 'dept_head_renewal_assist',
+    actorRole: input.actorRole,
+  });
+
+  if (parsed && typeof parsed.suggestedNote === 'string' && parsed.suggestedNote.trim()) {
+    return {
+      advisoryOnly: true,
+      provider: 'gemini',
+      recommendedDecision:
+        parsed.recommendedDecision === 'RECOMMEND_TERMINATION'
+          ? 'RECOMMEND_TERMINATION'
+          : 'APPROVE_RENEWAL',
+      suggestedNote: parsed.suggestedNote.trim(),
+      salaryGuidance: parsed.salaryGuidance ?? baseline.salaryGuidance,
+    };
+  }
+
+  return baseline;
+}
+
+export interface EmployeePlainDigest {
+  advisoryOnly: true;
+  provider: 'gemini' | 'rule-engine';
+  headline: string;
+  bulletPoints: string[];
+}
+
+export async function generateEmployeePlainDigest(input: {
+  contractCode: string;
+  title: string;
+  contractType: ContractType;
+  position: string;
+  baseSalary: number;
+  allowance: number;
+  startDate: Date;
+  endDate: Date | null;
+  clauses: ContractClause[];
+  actorRole: Role;
+}): Promise<EmployeePlainDigest> {
+  const gross = input.baseSalary + input.allowance;
+  const bhxhEst =
+    input.contractType === 'PROBATION' ? 0 : Math.round(input.baseSalary * 0.105);
+  const netBeforeTaxEst = gross - bhxhEst;
+  const noticeDays =
+    input.contractType === 'PROBATION'
+      ? 'Không cần báo trước (Điều 27 BLLĐ 2019)'
+      : input.contractType === 'INDEFINITE'
+        ? 'Ít nhất 45 ngày trước khi nghỉ (Điều 35 BLLĐ 2019)'
+        : 'Ít nhất 30 ngày trước khi nghỉ (Điều 35 BLLĐ 2019)';
+
+  const baseline: EmployeePlainDigest = {
+    advisoryOnly: true,
+    provider: 'rule-engine',
+    headline: `Tóm tắt dễ hiểu trước khi ký: ${input.title}`,
+    bulletPoints: [
+      `Thu nhập thỏa thuận: Lương CB ${formatCurrencyVnd(input.baseSalary)} + Phụ cấp ${formatCurrencyVnd(input.allowance)} = ${formatCurrencyVnd(gross)}/tháng (tạm tính sau trừ BHXH 10,5%: ~${formatCurrencyVnd(netBeforeTaxEst)} chưa gồm thuế TNCN nếu có).`,
+      `Thời hạn & Quyền đơn phương chấm dứt: Từ ${input.startDate.toISOString().slice(0, 10)} đến ${input.endDate ? input.endDate.toISOString().slice(0, 10) : 'Không xác định thời hạn'} · Nghỉ việc báo trước: ${noticeDays}.`,
+      `Điều khoản cần lưu ý: ${input.clauses.map((c) => c.title).slice(0, 3).join('; ')}.`,
+      'Chữ ký điện tử của bạn sẽ gắn kèm mã băm SHA-256 bất biến — không ai có thể tự ý sửa điều khoản sau khi ký.',
+    ],
+  };
+
+  const prompt = [
+    'Bạn là trợ lý AI giải thích hợp đồng lao động bằng tiếng Việt giản dị, dễ hiểu cho Người lao động trước khi ký xác nhận.',
+    'Trả về JSON thuần:',
+    '{"headline": string, "bulletPoints": [string]} (tối đa 4 gạch đầu dòng súc tích, nêu rõ số tiền, thời hạn, quyền báo trước, lưu ý NDA/BHXH)',
+    `HĐ: ${input.contractCode} - ${input.title} (${getContractTypeLabel(input.contractType)})`,
+    `Vị trí: ${input.position}, Lương CB: ${input.baseSalary} VND, Phụ cấp: ${input.allowance} VND`,
+    `Thời hạn: ${input.startDate.toISOString().slice(0, 10)} -> ${input.endDate ? input.endDate.toISOString().slice(0, 10) : 'Không thời hạn'}`,
+    `Điều khoản: ${JSON.stringify(input.clauses)}`,
+  ].join('\n');
+
+  const parsed = await callGeminiJson<Partial<EmployeePlainDigest>>(prompt, 12000, {
+    feature: 'employee_plain_digest',
+    actorRole: input.actorRole,
+  });
+
+  if (parsed && Array.isArray(parsed.bulletPoints) && parsed.bulletPoints.length > 0) {
+    return {
+      advisoryOnly: true,
+      provider: 'gemini',
+      headline: parsed.headline ?? baseline.headline,
+      bulletPoints: parsed.bulletPoints.slice(0, 4),
     };
   }
 

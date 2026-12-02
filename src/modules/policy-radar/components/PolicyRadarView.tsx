@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -12,10 +12,12 @@ import {
   Radar,
   RefreshCw,
   ShieldCheck,
+  Sparkles,
   Trash2,
 } from 'lucide-react';
 import type { SessionActor } from '@/core/security/rbac';
 import type { PolicyAiAnalysisResult, PolicyScanSummary } from '@/modules/policy-radar/policy-radar.types';
+import type { PolicyBlastContractItem } from '@/modules/policy-radar/policy-action.service';
 
 export interface PolicySourceRow {
   id: string;
@@ -64,8 +66,31 @@ export function PolicyRadarView({
   const [tab, setTab] = useState<'updates' | 'sources'>('updates');
   const [impactFilter, setImpactFilter] = useState<'ALL' | 'HIGH' | 'MEDIUM' | 'LOW'>('ALL');
   const [scanning, setScanning] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
+
+  useEffect(() => {
+    setHydrated(true);
+  }, []);
   const [scanSummary, setScanSummary] = useState<PolicyScanSummary | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [blastByPolicy, setBlastByPolicy] = useState<
+    Record<
+      string,
+      {
+        impactedContracts: PolicyBlastContractItem[];
+        matchingTemplates: Array<{ id: string; code: string; name: string; version: number }>;
+      }
+    >
+  >({});
+  const [patchPreview, setPatchPreview] = useState<{
+    policyId: string;
+    templateId: string;
+    templateCode: string;
+    diff: { clauseTitle: string; beforeContent: string; afterContent: string; rationale: string };
+    provider: string;
+  } | null>(null);
+  const [actionBusyId, setActionBusyId] = useState<string | null>(null);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
 
   const [newSource, setNewSource] = useState({
     name: '',
@@ -142,6 +167,72 @@ export function PolicyRadarView({
       body: JSON.stringify({ id: updateId, reviewStatus: 'ACKNOWLEDGED' }),
     });
     router.refresh();
+  }
+
+  async function handleSweepBlastRadius(updateId: string) {
+    setActionBusyId(updateId);
+    setActionNotice(null);
+    try {
+      const res = await fetch(`/api/policy-radar/updates/${updateId}/sweep`, { method: 'POST' });
+      const data = await res.json();
+      if (res.ok) {
+        setBlastByPolicy((prev) => ({
+          ...prev,
+          [updateId]: {
+            impactedContracts: data.impactedContracts ?? [],
+            matchingTemplates: data.matchingTemplates ?? [],
+          },
+        }));
+      }
+    } finally {
+      setActionBusyId(null);
+    }
+  }
+
+  async function handlePreviewTemplatePatch(updateId: string, templateId: string) {
+    setActionBusyId(updateId);
+    setActionNotice(null);
+    try {
+      const res = await fetch(`/api/policy-radar/updates/${updateId}/patch-template`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ templateId, apply: false }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setPatchPreview({
+          policyId: updateId,
+          templateId,
+          templateCode: data.templateCode,
+          diff: data.diff,
+          provider: data.provider,
+        });
+      }
+    } finally {
+      setActionBusyId(null);
+    }
+  }
+
+  async function handleApplyTemplatePatch() {
+    if (!patchPreview) return;
+    setActionBusyId(patchPreview.policyId);
+    try {
+      const res = await fetch(`/api/policy-radar/updates/${patchPreview.policyId}/patch-template`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ templateId: patchPreview.templateId, apply: true }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setActionNotice(
+          `Đã cập nhật mẫu ${data.templateCode} lên v${data.newVersion} và đánh dấu chính sách đã áp dụng!`,
+        );
+        setPatchPreview(null);
+        router.refresh();
+      }
+    } finally {
+      setActionBusyId(null);
+    }
   }
 
   return (
@@ -321,6 +412,16 @@ export function PolicyRadarView({
                     </span>
 
                     <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        disabled={!hydrated || actionBusyId === u.id}
+                        data-testid={`sweep-policy-${u.id}`}
+                        onClick={() => handleSweepBlastRadius(u.id)}
+                        className="inline-flex min-h-[36px] cursor-pointer items-center gap-1 rounded-xl border border-indigo-400 bg-indigo-50 px-3 text-xs font-semibold text-indigo-900 hover:bg-indigo-100 dark:border-indigo-500/40 dark:bg-indigo-950/40 dark:text-indigo-200"
+                      >
+                        <Sparkles className="h-3.5 w-3.5" />
+                        {actionBusyId === u.id ? 'Đang quét...' : 'Quét HĐ bị ảnh hưởng'}
+                      </button>
                       {u.reviewStatus === 'NEW' && (
                         <button
                           type="button"
@@ -341,6 +442,80 @@ export function PolicyRadarView({
                       )}
                     </div>
                   </div>
+
+                  {actionNotice && (
+                    <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs font-semibold text-emerald-800 dark:text-emerald-200">
+                      {actionNotice}
+                    </div>
+                  )}
+
+                  {blastByPolicy[u.id] && (
+                    <div
+                      data-testid={`blast-result-${u.id}`}
+                      className="rounded-xl border border-indigo-300 bg-indigo-50/60 p-3.5 space-y-2.5 text-xs dark:border-indigo-500/40 dark:bg-indigo-950/30"
+                    >
+                      <p className="font-bold text-indigo-950 dark:text-indigo-100">
+                        Phạm vi ảnh hưởng (Blast Radius): {blastByPolicy[u.id].impactedContracts.length} hợp đồng đang hiệu lực / chờ ký
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {blastByPolicy[u.id].impactedContracts.slice(0, 6).map((c) => (
+                          <Link
+                            key={c.id}
+                            href={`/contracts/${c.id}`}
+                            className="rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] px-2.5 py-1 text-[11px] font-semibold hover:border-blue-500"
+                          >
+                            {c.contractCode} · {c.position}
+                          </Link>
+                        ))}
+                      </div>
+                      {actor.role === 'HR' && blastByPolicy[u.id].matchingTemplates.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-2 border-t border-indigo-200 pt-2 dark:border-indigo-500/30">
+                          <span className="font-semibold">AI Patch nhanh vào Mẫu:</span>
+                          {blastByPolicy[u.id].matchingTemplates.slice(0, 3).map((tpl) => (
+                            <button
+                              key={tpl.id}
+                              type="button"
+                              onClick={() => handlePreviewTemplatePatch(u.id, tpl.id)}
+                              className="cursor-pointer rounded-lg bg-violet-700 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-violet-600"
+                            >
+                              Patch {tpl.code} (v{tpl.version})
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {patchPreview && patchPreview.policyId === u.id && (
+                    <div className="rounded-xl border border-violet-300 bg-[var(--bg-page)] p-3.5 space-y-2 text-xs dark:border-violet-500/40">
+                      <p className="font-bold text-violet-900 dark:text-violet-200">
+                        AI Patch Preview cho {patchPreview.templateCode} ({patchPreview.diff.clauseTitle})
+                      </p>
+                      <div className="rounded-lg border border-rose-300 bg-rose-50 p-2 text-[11px] line-through text-rose-900 dark:border-rose-500/40 dark:bg-rose-950/40 dark:text-rose-200">
+                        {patchPreview.diff.beforeContent}
+                      </div>
+                      <div className="rounded-lg border border-emerald-300 bg-emerald-50 p-2 text-[11px] font-medium text-emerald-950 dark:border-emerald-500/40 dark:bg-emerald-950/40 dark:text-emerald-100">
+                        {patchPreview.diff.afterContent}
+                      </div>
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          disabled={actionBusyId === u.id}
+                          onClick={handleApplyTemplatePatch}
+                          className="cursor-pointer rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500"
+                        >
+                          Áp dụng & Tăng Version Mẫu
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPatchPreview(null)}
+                          className="cursor-pointer rounded-lg border border-[var(--border-color)] px-3 py-1.5 text-xs font-semibold"
+                        >
+                          Hủy
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               );
             })}

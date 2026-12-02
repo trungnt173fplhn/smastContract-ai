@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -31,6 +31,7 @@ import { ContractStatusBadge, RoleBadge } from '@/shared/components/RoleBadge';
 import { SignaturePad } from './SignaturePad';
 import { DirectorExecutiveBriefCard } from './DirectorExecutiveBriefCard';
 import { AiRedlineAndCopilotPanel } from './AiRedlineAndCopilotPanel';
+import { EmployeePlainDigestCard } from './EmployeePlainDigestCard';
 
 export interface ContractDetailData {
   id: string;
@@ -133,6 +134,13 @@ export function ContractDetailView({
     'AGREE_RENEWAL' | 'DECLINE_RENEWAL' | 'REQUEST_DISCUSSION'
   >('AGREE_RENEWAL');
   const [empNote, setEmpNote] = useState(contract.renewalReview?.employeeNote ?? '');
+  const [deptAssistBusy, setDeptAssistBusy] = useState(false);
+  const [deptSalaryHint, setDeptSalaryHint] = useState<string | null>(null);
+  const [hydrated, setHydrated] = useState(false);
+
+  useEffect(() => {
+    setHydrated(true);
+  }, []);
 
   const [showRenewalEditor, setShowRenewalEditor] = useState(false);
   const defaultNewStart = contract.endDate
@@ -552,6 +560,9 @@ export function ContractDetailView({
           {(actor.role === 'DIRECTOR' || actor.role === 'HR') && (
             <DirectorExecutiveBriefCard contractId={contract.id} />
           )}
+          {actor.role === 'EMPLOYEE' && (
+            <EmployeePlainDigestCard contractId={contract.id} />
+          )}
 
           {isDraftEditable && (
             <div className="rounded-2xl border border-blue-500/40 bg-[var(--bg-card)] p-4 space-y-3">
@@ -676,9 +687,42 @@ export function ContractDetailView({
                 actor.role === 'DEPT_HEAD' &&
                 actor.departmentId === contract.employee.departmentId && (
                   <form onSubmit={handleDeptHeadReview} className="space-y-2.5 border-t border-[var(--border-color)] pt-3">
-                    <p className="text-xs font-bold text-amber-700 dark:text-amber-400">
-                      Đánh giá của Trưởng bộ phận
-                    </p>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-xs font-bold text-amber-700 dark:text-amber-400">
+                        Đánh giá của Trưởng bộ phận
+                      </p>
+                      <button
+                        type="button"
+                        disabled={!hydrated || deptAssistBusy}
+                        data-testid="dept-ai-assist-btn"
+                        onClick={async () => {
+                          setDeptAssistBusy(true);
+                          try {
+                            const res = await fetch(
+                              `/api/contracts/${contract.id}/dept-ai-assist`,
+                              { method: 'POST' },
+                            );
+                            const data = await res.json();
+                            if (res.ok && data.assist) {
+                              setDeptDecision(data.assist.recommendedDecision);
+                              setDeptNote(data.assist.suggestedNote);
+                              setDeptSalaryHint(data.assist.salaryGuidance ?? null);
+                            }
+                          } finally {
+                            setDeptAssistBusy(false);
+                          }
+                        }}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-amber-400 bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-900 hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-950/50 dark:text-amber-200"
+                      >
+                        <Sparkles className="h-3 w-3" />
+                        {deptAssistBusy ? 'Đang soạn...' : 'AI Gợi ý Nhận xét'}
+                      </button>
+                    </div>
+                    {deptSalaryHint && (
+                      <p className="rounded-lg bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-800 dark:text-amber-200">
+                        {deptSalaryHint}
+                      </p>
+                    )}
                     <select
                       value={deptDecision}
                       onChange={(e) =>

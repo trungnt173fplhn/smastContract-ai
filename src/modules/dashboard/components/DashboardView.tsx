@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import type { SessionActor } from '@/core/security/rbac';
 import { ContractStatusBadge, RoleBadge } from '@/shared/components/RoleBadge';
+import { DashboardAiAnalystBar } from './DashboardAiAnalystBar';
 
 export interface DashboardContract {
   id: string;
@@ -252,6 +253,8 @@ export function DashboardView({
           </Link>
         </div>
       )}
+
+      <DashboardAiAnalystBar role={actor.role} />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <div className="rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] p-4 shadow-xs">

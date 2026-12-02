@@ -3,7 +3,7 @@ import { CheckCircle2, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { requireShellContext } from '@/shared/shell-data';
 import { AppShell } from '@/shared/components/AppShell';
 import { RoleBadge } from '@/shared/components/RoleBadge';
-import { listAuditLogsWithIntegrity } from '@/modules/audit/audit.service';
+import { getAiFinOpsSummary, listAuditLogsWithIntegrity } from '@/modules/audit/audit.service';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,7 +13,10 @@ export default async function AuditPage() {
     redirect('/');
   }
 
-  const { logs, integrity } = await listAuditLogsWithIntegrity();
+  const [{ logs, integrity }, finOps] = await Promise.all([
+    listAuditLogsWithIntegrity(),
+    getAiFinOpsSummary(),
+  ]);
 
   return (
     <AppShell
@@ -50,6 +53,68 @@ export default async function AuditPage() {
               </>
             )}
           </div>
+        </div>
+
+        <div
+          data-testid="ai-finops-panel"
+          className="rounded-2xl border border-blue-200 bg-blue-50/50 p-4 space-y-3 dark:border-blue-500/30 dark:bg-blue-950/20"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-bold text-blue-950 dark:text-blue-100">
+                AI FinOps & Giám sát Hiệu năng LLM (CTO Telemetry)
+              </h2>
+              <p className="text-[11px] text-blue-900 dark:text-blue-200/80">
+                Theo dõi độ ổn định Gemini API, độ trễ phản hồi và tiêu thụ token (không lưu PII hay prompt).
+              </p>
+            </div>
+            <span
+              className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                finOps.quotaWarning
+                  ? 'bg-amber-500/20 text-amber-900 dark:text-amber-200'
+                  : 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300'
+              }`}
+            >
+              24h: {finOps.last24hCount} / {finOps.dailyQuotaThreshold} lượt
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-card)] p-3">
+              <p className="text-[11px] text-[var(--text-secondary)]">Gemini Thành công / Tổng</p>
+              <p className="mt-1 text-lg font-bold">
+                {finOps.geminiSuccessCount} / {finOps.totalCalls}
+              </p>
+            </div>
+            <div className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-card)] p-3">
+              <p className="text-[11px] text-[var(--text-secondary)]">Độ trễ Trung bình</p>
+              <p className="mt-1 text-lg font-bold">{finOps.avgLatencyMs} ms</p>
+            </div>
+            <div className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-card)] p-3">
+              <p className="text-[11px] text-[var(--text-secondary)]">Tổng Tokens (In + Out)</p>
+              <p className="mt-1 text-lg font-bold">
+                {(finOps.totalPromptTokens + finOps.totalCandidateTokens).toLocaleString('vi-VN')}
+              </p>
+            </div>
+            <div className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-card)] p-3">
+              <p className="text-[11px] text-[var(--text-secondary)]">Lượt Fallback Engine</p>
+              <p className="mt-1 text-lg font-bold">{finOps.fallbackCount}</p>
+            </div>
+          </div>
+
+          {Object.keys(finOps.byRole).length > 0 && (
+            <div className="flex flex-wrap gap-2 text-[11px]">
+              <span className="font-semibold text-[var(--text-secondary)]">Theo vai trò:</span>
+              {Object.entries(finOps.byRole).map(([r, count]) => (
+                <span
+                  key={r}
+                  className="rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] px-2 py-0.5 font-semibold"
+                >
+                  {r}: {count}
+                </span>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="space-y-2.5">
