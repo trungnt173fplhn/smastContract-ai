@@ -16,6 +16,7 @@ import {
   GitBranch,
   Lock,
   Send,
+  ShieldAlert,
   ShieldCheck,
   Sparkles,
   XCircle,
@@ -156,6 +157,26 @@ export function ContractDetailView({
   const [previewSha256, setPreviewSha256] = useState<string | null>(null);
   const [loadingPdf, setLoadingPdf] = useState(false);
   const [pdfError, setPdfError] = useState<string | null>(null);
+  const [verifyingSigId, setVerifyingSigId] = useState<string | null>(null);
+  const [sigVerifyResults, setSigVerifyResults] = useState<
+    Record<string, { valid: boolean; recomputedHash: string }>
+  >({});
+
+  async function handleVerifySignature(sigId: string) {
+    setVerifyingSigId(sigId);
+    try {
+      const res = await fetch(`/api/signatures/${sigId}/verify`, { method: 'POST' });
+      const data = await res.json();
+      if (res.ok) {
+        setSigVerifyResults((prev) => ({
+          ...prev,
+          [sigId]: { valid: data.valid, recomputedHash: data.recomputedHash },
+        }));
+      }
+    } finally {
+      setVerifyingSigId(null);
+    }
+  }
 
   useEffect(() => {
     setHydrated(true);
@@ -433,8 +454,14 @@ export function ContractDetailView({
             <div className="border-b border-[var(--border-color)] pb-3">
               <h1 className="text-lg font-bold sm:text-xl">{contract.title}</h1>
               <p className="mt-1 text-xs text-[var(--text-secondary)]">
-                Người lao động: <strong>{contract.employee.fullName}</strong> ({contract.employee.employeeCode}) ·{' '}
-                {contract.departmentName}
+                Người lao động:{' '}
+                <Link
+                  href={`/employees/${contract.employee.id}`}
+                  className="font-bold text-blue-700 hover:underline dark:text-blue-400"
+                >
+                  {contract.employee.fullName}
+                </Link>{' '}
+                ({contract.employee.employeeCode}) · {contract.departmentName}
                 {contract.template ? ` · Mẫu: ${contract.template.code} (v${contract.template.version})` : ''}
               </p>
             </div>
@@ -558,70 +585,138 @@ export function ContractDetailView({
               </div>
             )}
 
-            <div className="border-t border-[var(--border-color)] pt-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <h2 className="text-sm font-bold">Chứng từ Ký số Phiên bản v{contract.version} ({contract.signatures.length})</h2>
-                <Link href="/signatures" className="text-xs font-semibold text-blue-600 hover:underline dark:text-blue-400">
-                  Mở Sổ Lịch sử Ký →
+            <div className="border-t border-[var(--border-color)] pt-4 space-y-3" data-testid="contract-signing-history">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-sm font-bold">
+                  Lịch sử Ký số Phiên bản v{contract.version} ({contract.signatures.length})
+                </h2>
+                <Link
+                  href={`/employees/${contract.employee.id}`}
+                  className="text-xs font-semibold text-blue-600 hover:underline dark:text-blue-400"
+                >
+                  Hồ sơ & Tất cả HĐ của {contract.employee.fullName} →
                 </Link>
               </div>
               {contract.signatures.length === 0 ? (
                 <p className="text-xs text-[var(--text-secondary)]">Chưa có chữ ký điện tử trên phiên bản này.</p>
               ) : (
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  {contract.signatures.map((sig) => (
-                    <div
-                      key={sig.id}
-                      className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3 space-y-2"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <RoleBadge role={sig.signerRole} />
-                        <span className="font-mono text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
-                          {sig.verificationCode}
-                        </span>
+                  {contract.signatures.map((sig) => {
+                    const verified = sigVerifyResults[sig.id];
+                    return (
+                      <div
+                        key={sig.id}
+                        data-testid={`contract-sig-card-${sig.verificationCode}`}
+                        className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3 space-y-2"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <RoleBadge role={sig.signerRole} />
+                          <span className="font-mono text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
+                            {sig.verificationCode}
+                          </span>
+                        </div>
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={sig.signatureImage}
+                          alt={`Chữ ký của ${sig.signerName}`}
+                          className="h-16 w-full rounded-lg border border-slate-200 bg-white object-contain p-1"
+                        />
+                        <p className="text-xs font-semibold">{sig.signerName}</p>
+                        <p className="text-[11px] text-[var(--text-secondary)]">
+                          Ký lúc: {sig.signedAt.replace('T', ' ').slice(0, 19)} UTC
+                        </p>
+                        <p className="truncate font-mono text-[10px] text-[var(--text-secondary)]">
+                          SHA-256: {sig.documentHash}
+                        </p>
+                        <button
+                          type="button"
+                          disabled={verifyingSigId === sig.id}
+                          onClick={() => handleVerifySignature(sig.id)}
+                          data-testid={`verify-contract-sig-${sig.id}`}
+                          className="inline-flex min-h-[34px] w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] px-2.5 text-[11px] font-semibold hover:bg-[var(--bg-muted)]"
+                        >
+                          <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
+                          {verifyingSigId === sig.id ? 'Đang kiểm chứng...' : 'Kiểm chứng SHA-256'}
+                        </button>
+                        {verified && (
+                          <p
+                            className={`flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold ${
+                              verified.valid
+                                ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                : 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                            }`}
+                          >
+                            {verified.valid ? (
+                              <>
+                                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                                Toàn vẹn SHA-256 hợp lệ (chưa bị chỉnh sửa)
+                              </>
+                            ) : (
+                              <>
+                                <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
+                                CẢNH BÁO: Hash không khớp!
+                              </>
+                            )}
+                          </p>
+                        )}
                       </div>
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={sig.signatureImage}
-                        alt={`Chữ ký của ${sig.signerName}`}
-                        className="h-16 w-full rounded-lg border border-slate-200 bg-white object-contain p-1"
-                      />
-                      <p className="text-xs font-semibold">{sig.signerName}</p>
-                      <p className="text-[11px] text-[var(--text-secondary)]">
-                        Ký lúc: {sig.signedAt.replace('T', ' ').slice(0, 19)} UTC
-                      </p>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
 
               {/* Full Cross-Version Signing Timeline */}
-              {contract.lineageSignatures.length > contract.signatures.length && (
+              {contract.lineageSignatures.length > 0 && (
                 <div className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-page)] p-3.5 space-y-2">
                   <p className="text-xs font-bold">
-                    Lịch sử Ký xuyên suốt tất cả phiên bản của {contract.contractCode} ({contract.lineageSignatures.length} lần ký):
+                    Nhật ký Lịch sử Ký toàn bộ các phiên bản của {contract.contractCode} ({contract.lineageSignatures.length} lượt ký):
                   </p>
                   <div className="space-y-1.5">
-                    {contract.lineageSignatures.map((ls) => (
-                      <div
-                        key={ls.id}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[var(--bg-card)] px-3 py-2 text-xs"
-                      >
-                        <div className="flex items-center gap-2">
-                          <Link
-                            href={`/contracts/${ls.contract.id}`}
-                            className="font-mono font-bold text-blue-600 hover:underline dark:text-blue-400"
-                          >
-                            v{ls.contract.version}
-                          </Link>
-                          <RoleBadge role={ls.signerRole} />
-                          <span className="font-medium">{ls.signerName}</span>
+                    {contract.lineageSignatures.map((ls) => {
+                      const verified = sigVerifyResults[ls.id];
+                      return (
+                        <div
+                          key={ls.id}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[var(--bg-card)] px-3 py-2 text-xs"
+                        >
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Link
+                              href={`/contracts/${ls.contract.id}`}
+                              className="font-mono font-bold text-blue-600 hover:underline dark:text-blue-400"
+                            >
+                              v{ls.contract.version}
+                            </Link>
+                            <RoleBadge role={ls.signerRole} />
+                            <span className="font-medium">{ls.signerName}</span>
+                            <span className="font-mono text-[11px] text-[var(--text-secondary)]">
+                              {ls.verificationCode} · {ls.signedAt.slice(0, 10)}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            {verified ? (
+                              <span
+                                className={`text-[11px] font-semibold ${
+                                  verified.valid
+                                    ? 'text-emerald-600 dark:text-emerald-400'
+                                    : 'text-rose-600 dark:text-rose-400'
+                                }`}
+                              >
+                                {verified.valid ? '✓ SHA-256 OK' : '✕ Mismatch'}
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={verifyingSigId === ls.id}
+                                onClick={() => handleVerifySignature(ls.id)}
+                                className="cursor-pointer rounded-md border border-[var(--border-color)] px-2 py-0.5 text-[11px] font-semibold hover:bg-[var(--bg-muted)]"
+                              >
+                                Kiểm chứng
+                              </button>
+                            )}
+                          </div>
                         </div>
-                        <span className="font-mono text-[11px] text-[var(--text-secondary)]">
-                          {ls.verificationCode} · {ls.signedAt.slice(0, 10)}
-                        </span>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               )}

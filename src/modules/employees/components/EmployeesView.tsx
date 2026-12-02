@@ -273,7 +273,13 @@ export function EmployeesView({
                   return (
                     <tr key={emp.id} className="hover:bg-[var(--bg-muted)]/30">
                       <td className="px-4 py-3">
-                        <p className="font-semibold">{emp.fullName}</p>
+                        <Link
+                          href={`/employees/${emp.id}`}
+                          data-testid={`employee-detail-link-${emp.employeeCode}`}
+                          className="font-semibold text-blue-700 hover:underline dark:text-blue-400"
+                        >
+                          {emp.fullName}
+                        </Link>
                         <p className="text-xs text-[var(--text-secondary)]">
                           {emp.employeeCode} · {emp.email}
                         </p>
@@ -294,24 +300,32 @@ export function EmployeesView({
                         </span>
                       </td>
                       <td className="px-4 py-3 text-right">
-                        {emp.latestContract ? (
+                        <div className="flex flex-wrap items-center justify-end gap-1.5">
                           <Link
-                            href={`/contracts/${emp.latestContract.id}`}
-                            className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-color)] px-3 py-1.5 text-xs font-semibold hover:bg-[var(--bg-muted)]"
+                            href={`/employees/${emp.id}`}
+                            className="inline-flex items-center gap-1 rounded-lg border border-blue-500/30 bg-blue-500/5 px-2.5 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-500/15 dark:text-blue-400"
                           >
-                            {emp.latestContract.contractCode} (v{emp.latestContract.version})
+                            Hồ sơ & HĐ
                           </Link>
-                        ) : actor.role === 'HR' ? (
-                          <Link
-                            href={`/contracts/new?employeeId=${emp.id}`}
-                            className="inline-flex items-center gap-1 rounded-lg bg-blue-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-800 dark:bg-blue-600"
-                          >
-                            <FilePlus2 className="h-3.5 w-3.5" />
-                            Tạo hợp đồng
-                          </Link>
-                        ) : (
-                          <span className="text-xs text-[var(--text-secondary)]">Chờ HR tạo HĐ</span>
-                        )}
+                          {emp.latestContract ? (
+                            <Link
+                              href={`/contracts/${emp.latestContract.id}`}
+                              className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-color)] px-3 py-1.5 text-xs font-semibold hover:bg-[var(--bg-muted)]"
+                            >
+                              {emp.latestContract.contractCode} (v{emp.latestContract.version})
+                            </Link>
+                          ) : actor.role === 'HR' ? (
+                            <Link
+                              href={`/contracts/new?employeeId=${emp.id}`}
+                              className="inline-flex items-center gap-1 rounded-lg bg-blue-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-800 dark:bg-blue-600"
+                            >
+                              <FilePlus2 className="h-3.5 w-3.5" />
+                              Tạo hợp đồng
+                            </Link>
+                          ) : (
+                            <span className="text-xs text-[var(--text-secondary)]">Chờ HR tạo HĐ</span>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   );
@@ -336,7 +350,12 @@ export function EmployeesView({
                       <p className="font-mono text-xs font-bold text-blue-600 dark:text-blue-400">
                         {emp.employeeCode}
                       </p>
-                      <p className="text-base font-bold">{emp.fullName}</p>
+                      <Link
+                        href={`/employees/${emp.id}`}
+                        className="text-base font-bold hover:underline"
+                      >
+                        {emp.fullName}
+                      </Link>
                       <p className="text-xs text-[var(--text-secondary)]">
                         {emp.position} · {emp.departmentName}
                       </p>
@@ -351,7 +370,13 @@ export function EmployeesView({
                       Bank: {emp.bankName ?? '—'} · {emp.bankAccount ?? '—'}
                     </p>
                   </div>
-                  <div className="pt-1">
+                  <div className="space-y-2 pt-1">
+                    <Link
+                      href={`/employees/${emp.id}`}
+                      className="flex min-h-[40px] w-full items-center justify-center rounded-xl border border-blue-500/30 bg-blue-500/5 text-xs font-semibold text-blue-700 dark:text-blue-400"
+                    >
+                      Xem hồ sơ & toàn bộ hợp đồng
+                    </Link>
                     {emp.latestContract ? (
                       <Link
                         href={`/contracts/${emp.latestContract.id}`}

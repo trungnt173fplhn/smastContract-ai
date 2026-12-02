@@ -22,7 +22,7 @@ describe('2-Level Salary Adjustment Workflow & Pre-Lock PDF Preview', () => {
       where: { email: 'director@smartcontract.ai' },
     });
     const techEmp = await prisma.employeeProfile.findFirstOrThrow({
-      where: { department: { code: 'TECH' } },
+      where: { department: { code: 'TECH' }, onboardingStatus: 'ACTIVE' },
     });
 
     const hrActor: SessionActor = {

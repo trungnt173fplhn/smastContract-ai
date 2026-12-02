@@ -6,7 +6,6 @@ import { usePathname, useRouter } from 'next/navigation';
 import {
   Bell,
   ExternalLink,
-  FileCheck2,
   FileSignature,
   FileSpreadsheet,
   LayoutDashboard,
@@ -128,7 +127,6 @@ export function AppShell({
     { href: '/employees', label: 'Nhân sự & Hồ sơ', icon: Users, show: true },
     { href: '/contracts', label: 'Hợp đồng & Gia hạn', icon: FileSignature, show: true },
     { href: '/salary-requests', label: 'Đề xuất Nâng lương', icon: TrendingUp, show: true },
-    { href: '/signatures', label: 'Lịch sử Ký số', icon: FileCheck2, show: true },
     {
       href: '/templates',
       label: 'Mẫu Hợp đồng',

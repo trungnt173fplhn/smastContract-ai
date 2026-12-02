@@ -43,7 +43,21 @@ export async function getEmployeeDetailForActor(actor: SessionActor, id: string)
     where: { id },
     include: {
       department: true,
-      contracts: { orderBy: [{ version: 'desc' }, { createdAt: 'desc' }] },
+      contracts: {
+        orderBy: [{ createdAt: 'desc' }, { version: 'desc' }],
+        include: {
+          signatures: {
+            orderBy: { signedAt: 'asc' },
+            select: {
+              id: true,
+              signerName: true,
+              signerRole: true,
+              verificationCode: true,
+              signedAt: true,
+            },
+          },
+        },
+      },
     },
   });
 

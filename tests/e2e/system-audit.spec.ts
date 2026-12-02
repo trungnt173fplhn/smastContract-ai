@@ -460,6 +460,15 @@ test.describe('Full System Audit — Logic, RBAC, 3 Contract Types & UI/UX Contr
     }
 
     if (testInfo.project.name === 'desktop') {
+      await page.goto('/employees');
+      await expect(page.locator('aside nav')).not.toContainText('Lịch sử Ký số');
+      await page.getByTestId('employee-detail-link-NV-2025-014').click();
+      await expect(page).toHaveURL(/\/employees\/.+/, { timeout: 15000 });
+      await expect(page.getByTestId('employee-contracts-section')).toBeVisible();
+      await page.getByTestId('open-contract-history-HDLD-2025-014-v1').click();
+      await expect(page).toHaveURL(/\/contracts\/.+/, { timeout: 15000 });
+      await expect(page.getByTestId('contract-signing-history')).toBeVisible();
+
       await page.goto('/contracts');
       await page.getByTestId('pagination-size-select').selectOption('5');
       await expect(page.getByTestId('pagination-bar')).toContainText('1–5');
