@@ -74,7 +74,7 @@ export interface PdfContractRenderInput {
 export async function renderContractPdfBuffer(data: PdfContractRenderInput): Promise<Buffer> {
   const fonts = findUnicodeFontPair();
   return new Promise<Buffer>((resolve, reject) => {
-    const doc = new PDFDocument({ margin: 48, size: 'A4' });
+    const doc = new PDFDocument({ margin: 42, size: 'A4' });
     const chunks: Buffer[] = [];
     doc.on('data', (chunk: Buffer) => chunks.push(chunk));
     doc.on('end', () => resolve(Buffer.concat(chunks)));
@@ -87,34 +87,43 @@ export async function renderContractPdfBuffer(data: PdfContractRenderInput): Pro
     }
 
     if (data.isPreviewBeforeLock) {
+      const topY = doc.y;
+      const leftX = doc.x;
       doc.save();
-      doc.rotate(-28, { origin: [300, 400] });
+      doc.fillOpacity(0.16);
+      doc.rotate(-28, { origin: [300, 420] });
       doc
         .fontSize(26)
-        .fillColor('#E2E8F0')
-        .text('BẢN XEM TRƯỚC — CHƯA MÃ HÓA SHA-256', 40, 380, {
+        .fillColor('#94A3B8')
+        .text('BẢN XEM TRƯỚC — CHƯA MÃ HÓA SHA-256', 36, 400, {
           align: 'center',
           width: 520,
+          lineBreak: false,
         });
       doc.restore();
+      // PDFKit doc.restore() does not reset cursor coordinates; restore top margin cleanly.
+      doc.x = leftX;
+      doc.y = topY;
+      doc.fillOpacity(1);
+
       if (fonts.bold) doc.font('Bold');
       doc
-        .fontSize(9)
+        .fontSize(8.5)
         .fillColor('#B45309')
         .text(
           'HỒ SƠ KIỂM DUYỆT TRƯỚC KHI MÃ HÓA SHA-256 — CHƯA CÓ GIÁ TRỊ KÝ KẾT CHÍNH THỨC',
           { align: 'center' },
         );
-      doc.moveDown(0.4);
+      doc.moveDown(0.35);
     }
 
     doc.fontSize(11).fillColor('#0F172A').text('CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM', { align: 'center' });
     doc.fontSize(10).text('Độc lập - Tự do - Hạnh phúc', { align: 'center' });
-    doc.moveDown(0.8);
+    doc.moveDown(0.5);
 
     if (fonts.bold) doc.font('Bold');
-    doc.fontSize(16).fillColor('#1E3A8A').text(data.title.toUpperCase(), { align: 'center' });
-    doc.moveDown(0.5);
+    doc.fontSize(15).fillColor('#1E3A8A').text(data.title.toUpperCase(), { align: 'center' });
+    doc.moveDown(0.4);
 
     if (fonts.regular) doc.font('Body');
     doc.fontSize(10).fillColor('#0F172A');

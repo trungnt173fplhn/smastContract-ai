@@ -46,7 +46,7 @@ export function PreLockPdfReviewModal({
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-3 backdrop-blur-xs sm:p-5"
       data-testid="prelock-pdf-modal"
     >
-      <div className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] shadow-2xl">
+      <div className="flex h-[94vh] w-full max-w-[96vw] xl:max-w-[1400px] flex-col overflow-hidden rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] shadow-2xl">
         {/* Header */}
         <div className="flex items-center justify-between gap-3 border-b border-[var(--border-color)] px-5 py-3.5">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -73,9 +73,9 @@ export function PreLockPdfReviewModal({
         </div>
 
         {/* Body */}
-        <div className="grid flex-1 grid-cols-1 gap-4 overflow-y-auto p-4 lg:grid-cols-12 sm:p-5">
+        <div className="grid flex-1 min-h-0 grid-cols-1 gap-4 overflow-y-auto p-4 lg:grid-cols-12 sm:p-5">
           {/* Left Checklist */}
-          <div className="space-y-3 lg:col-span-4">
+          <div className="space-y-3 lg:col-span-3">
             <div className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-page)] p-3.5 text-xs space-y-2.5">
               <p className="font-bold text-[var(--text-primary)]">Thông số đối soát nhanh</p>
               <div>
@@ -136,7 +136,7 @@ export function PreLockPdfReviewModal({
           </div>
 
           {/* Right PDF Viewer */}
-          <div className="lg:col-span-8 flex flex-col min-h-[380px]">
+          <div className="lg:col-span-9 flex flex-col min-h-[65vh]">
             {loadingPdf ? (
               <div className="flex flex-1 items-center justify-center rounded-xl border border-dashed border-[var(--border-color)] bg-[var(--bg-page)] p-8 text-xs text-[var(--text-secondary)]">
                 Đang kết xuất bản xem trước PDF A4...
@@ -147,10 +147,10 @@ export function PreLockPdfReviewModal({
               </div>
             ) : pdfUrl ? (
               <iframe
-                src={pdfUrl}
+                src={`${pdfUrl}#navpanes=0&view=FitH`}
                 title="Bản xem trước PDF hợp đồng trước khi mã hóa SHA-256"
                 data-testid="prelock-pdf-iframe"
-                className="h-[430px] w-full flex-1 rounded-xl border border-[var(--border-color)] bg-white"
+                className="min-h-[65vh] h-full w-full flex-1 rounded-xl border border-[var(--border-color)] bg-white"
               />
             ) : null}
           </div>
