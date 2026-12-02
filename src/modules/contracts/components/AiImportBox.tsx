@@ -71,7 +71,7 @@ export function AiImportBox({
 
       onApplyExtracted(data.extracted);
       setRiskNotes(Array.isArray(data.riskNotes) ? data.riskNotes : []);
-      setProviderLabel(data.provider === 'gemini' ? 'Gemini 2.5 Flash' : 'AI Rule Engine');
+      setProviderLabel(data.provider === 'gemini' ? 'Gemini AI' : 'AI Rule Engine');
     } finally {
       setLoading(false);
     }

@@ -146,7 +146,7 @@ export function AiRedlineAndCopilotPanel({
           role: 'assistant',
           content: data.answer,
           citations: data.citations,
-          provider: data.provider === 'gemini' ? 'Gemini 2.5 Flash' : 'Rule Engine',
+          provider: data.provider === 'gemini' ? 'Gemini AI' : 'Rule Engine',
         },
       ]);
       if (data.suggestedFollowUps?.length) {

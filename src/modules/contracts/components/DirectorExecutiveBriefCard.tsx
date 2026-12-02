@@ -116,7 +116,7 @@ export function DirectorExecutiveBriefCard({ contractId }: { contractId: string 
       </div>
 
       <p className="text-[10px] text-[var(--text-secondary)]">
-        Nguồn: {brief.provider === 'gemini' ? 'Gemini 2.5 Flash' : 'Rule Engine'} · Advisory only — quyết định ký thuộc về Giám đốc.
+        Nguồn: {brief.provider === 'gemini' ? 'Gemini AI' : 'Rule Engine'} · Advisory only — quyết định ký thuộc về Giám đốc.
       </p>
     </div>
   );
