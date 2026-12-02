@@ -1,0 +1,298 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  HR
+  DEPT_HEAD
+  DIRECTOR
+  EMPLOYEE
+}
+
+enum EmploymentType {
+  PROBATION
+  FULL_TIME
+  PART_TIME
+  CONTRACTOR
+}
+
+enum OnboardingStatus {
+  PENDING_PROFILE
+  SUBMITTED_FOR_CONTRACT
+  CONTRACT_CREATED
+  ACTIVE
+  OFFBOARDED
+}
+
+enum ContractType {
+  PROBATION
+  FIXED_TERM_12M
+  FIXED_TERM_24M
+  INDEFINITE
+  SALARY_INCREASE
+  ADDENDUM
+}
+
+enum ContractStatus {
+  DRAFT
+  PENDING_DIRECTOR
+  PENDING_EMPLOYEE
+  ACTIVE
+  EXPIRING_SOON
+  RENEWED
+  REJECTED
+  TERMINATED
+}
+
+enum DeptHeadDecision {
+  PENDING
+  APPROVE_RENEWAL
+  RECOMMEND_TERMINATION
+}
+
+enum EmployeeRenewalResponse {
+  PENDING
+  AGREE_RENEWAL
+  DECLINE_RENEWAL
+  REQUEST_DISCUSSION
+}
+
+enum HrRenewalStatus {
+  PENDING
+  CONFIRMED_RENEWAL
+  CONFIRMED_TERMINATION
+}
+
+enum PolicySourceType {
+  RSS
+  HTML
+}
+
+enum PolicyImpactLevel {
+  HIGH
+  MEDIUM
+  LOW
+  NONE
+}
+
+enum PolicyReviewStatus {
+  NEW
+  ACKNOWLEDGED
+  APPLIED_TO_TEMPLATE
+}
+
+model Department {
+  id        String            @id @default(cuid())
+  code      String            @unique
+  name      String
+  users     User[]
+  employees EmployeeProfile[]
+  createdAt DateTime          @default(now())
+}
+
+model User {
+  id               String            @id @default(cuid())
+  email            String            @unique
+  passwordHash     String
+  fullName         String
+  role             Role
+  title            String
+  departmentId     String?
+  department       Department?       @relation(fields: [departmentId], references: [id])
+  employeeProfile  EmployeeProfile?
+  createdContracts Contract[]        @relation("ContractCreator")
+  signatures       SignatureRecord[]
+  notifications    Notification[]
+  auditLogs        AuditLog[]
+  createdAt        DateTime          @default(now())
+}
+
+model EmployeeProfile {
+  id                    String           @id @default(cuid())
+  userId                String?          @unique
+  user                  User?            @relation(fields: [userId], references: [id])
+  employeeCode          String           @unique
+  fullName              String
+  email                 String           @unique
+  phone                 String
+  departmentId          String
+  department            Department       @relation(fields: [departmentId], references: [id])
+  position              String
+  employmentType        EmploymentType   @default(PROBATION)
+  onboardingStatus      OnboardingStatus @default(PENDING_PROFILE)
+  // Sensitive PII fields (filtered by RBAC)
+  nationalId            String?
+  taxCode               String?
+  bankName              String?
+  bankAccount           String?
+  address               String?          @db.Text
+  dateOfBirth           String?
+  emergencyContactName  String?
+  emergencyContactPhone String?
+  profileSubmittedAt    DateTime?
+  contracts             Contract[]
+  createdAt             DateTime         @default(now())
+  updatedAt             DateTime         @updatedAt
+}
+
+model ContractTemplate {
+  id                  String       @id @default(cuid())
+  code                String       @unique
+  name                String
+  contractType        ContractType
+  description         String       @db.Text
+  defaultWorkLocation String       @default("TP. Hồ Chí Minh / Hybrid")
+  defaultWorkingHours String       @default("08:30 - 17:30 (Thứ 2 - Thứ 6)")
+  defaultBaseSalary   Int          @default(20000000)
+  defaultAllowance    Int          @default(2000000)
+  clausesJson         String       @db.LongText
+  version             Int          @default(1)
+  isActive            Boolean      @default(true)
+  isDefault           Boolean      @default(false)
+  updatedById         String?
+  contracts           Contract[]
+  createdAt           DateTime     @default(now())
+  updatedAt           DateTime     @updatedAt
+}
+
+model Contract {
+  id               String            @id @default(cuid())
+  contractCode     String
+  version          Int               @default(1)
+  parentContractId String?
+  parentContract   Contract?         @relation("ContractVersions", fields: [parentContractId], references: [id])
+  childContracts   Contract[]        @relation("ContractVersions")
+  templateId       String?
+  template         ContractTemplate? @relation(fields: [templateId], references: [id])
+  employeeId       String
+  employee         EmployeeProfile   @relation(fields: [employeeId], references: [id])
+  createdById      String
+  createdBy        User              @relation("ContractCreator", fields: [createdById], references: [id])
+  title            String
+  contractType     ContractType
+  status           ContractStatus    @default(DRAFT)
+  position         String
+  departmentName   String
+  workLocation     String            @default("TP. Hồ Chí Minh / Hybrid")
+  baseSalary       Int
+  allowance        Int               @default(0)
+  workingHours     String            @default("08:30 - 17:30 (Thứ 2 - Thứ 6)")
+  startDate        DateTime
+  endDate          DateTime?
+  clausesJson      String            @db.LongText
+  notes            String?           @db.Text
+  contentSnapshot  String?           @db.LongText
+  sha256Hash       String?
+  aiReviewJson     String?           @db.LongText
+  lockedAt         DateTime?
+  renewalReview    RenewalReview?
+  signatures       SignatureRecord[]
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  @@unique([contractCode, version])
+}
+
+model RenewalReview {
+  id                   String                  @id @default(cuid())
+  contractId           String                  @unique
+  contract             Contract                @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  milestoneDays        Int?
+  deptHeadDecision     DeptHeadDecision        @default(PENDING)
+  deptHeadNote         String?                 @db.Text
+  deptHeadReviewedById String?
+  deptHeadReviewedAt   DateTime?
+  employeeResponse     EmployeeRenewalResponse @default(PENDING)
+  employeeNote         String?                 @db.Text
+  employeeRespondedAt  DateTime?
+  hrStatus             HrRenewalStatus         @default(PENDING)
+  hrConfirmedById      String?
+  hrConfirmedAt        DateTime?
+  renewedToContractId  String?
+  createdAt            DateTime                @default(now())
+  updatedAt            DateTime                @updatedAt
+}
+
+model SignatureRecord {
+  id               String   @id @default(cuid())
+  contractId       String
+  contract         Contract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  signerId         String
+  signer           User     @relation(fields: [signerId], references: [id])
+  signerRole       Role
+  signerName       String
+  signatureImage   String   @db.LongText
+  documentHash     String
+  verificationCode String
+  ipAddress        String
+  userAgent        String   @db.Text
+  signedAt         DateTime @default(now())
+}
+
+model Notification {
+  id              String   @id @default(cuid())
+  recipientRole   Role
+  recipientUserId String?
+  recipientUser   User?    @relation(fields: [recipientUserId], references: [id])
+  type            String
+  milestoneDays   Int?
+  title           String   @db.VarChar(500)
+  message         String   @db.Text
+  actionUrl       String   @db.VarChar(500)
+  sourceUrl       String?  @db.VarChar(1000)
+  dedupeKey       String?  @unique
+  isRead          Boolean  @default(false)
+  createdAt       DateTime @default(now())
+}
+
+model PolicySource {
+  id            String           @id @default(cuid())
+  name          String
+  authority     String
+  sourceType    PolicySourceType @default(RSS)
+  url           String           @unique @db.VarChar(500)
+  keywords      String           @default("lao động,lương tối thiểu,hợp đồng,bhxh,bảo hiểm xã hội,thử việc") @db.VarChar(500)
+  isActive      Boolean          @default(true)
+  lastScannedAt DateTime?
+  lastError     String?          @db.Text
+  updates       PolicyUpdate[]
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+}
+
+model PolicyUpdate {
+  id                  String             @id @default(cuid())
+  sourceId            String
+  source              PolicySource       @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+  title               String             @db.VarChar(500)
+  sourceUrl           String             @db.VarChar(1000)
+  publishedAt         DateTime?
+  rawSummary          String             @db.Text
+  contentHash         String             @unique
+  impactLevel         PolicyImpactLevel  @default(LOW)
+  affectedClausesJson String             @db.Text
+  aiAnalysisJson      String             @db.LongText
+  reviewStatus        PolicyReviewStatus @default(NEW)
+  acknowledgedById    String?
+  createdAt           DateTime           @default(now())
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  actorId     String
+  actor       User     @relation(fields: [actorId], references: [id])
+  actorName   String
+  actorRole   Role
+  action      String
+  entityType  String
+  entityId    String
+  detailsJson String   @db.LongText
+  prevHash    String
+  entryHash   String
+  createdAt   DateTime @default(now())
+}
