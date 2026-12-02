@@ -11,6 +11,7 @@ import {
   Clock,
   Download,
   Edit3,
+  Eye,
   FileCheck2,
   GitBranch,
   Lock,
@@ -23,6 +24,7 @@ import type { ContractType, Role } from '@prisma/client';
 import type { SessionActor } from '@/core/security/rbac';
 import type { AiContractReviewResult } from '@/modules/contracts/contract-ai.service';
 import {
+  getContractTypeLabel,
   getDefaultClauses,
   type ContractClause,
   type ContractDiffItem,
@@ -32,6 +34,7 @@ import { SignaturePad } from './SignaturePad';
 import { DirectorExecutiveBriefCard } from './DirectorExecutiveBriefCard';
 import { AiRedlineAndCopilotPanel } from './AiRedlineAndCopilotPanel';
 import { EmployeePlainDigestCard } from './EmployeePlainDigestCard';
+import { PreLockPdfReviewModal } from './PreLockPdfReviewModal';
 
 export interface ContractDetailData {
   id: string;
@@ -105,6 +108,17 @@ export interface ContractDetailData {
       status: string;
     };
   }>;
+  salaryAdjustment?: {
+    id: string;
+    requestCode: string;
+    proposedBaseSalary: number;
+    proposedAllowance: number;
+    signatures: Array<{
+      signerRole: Role;
+      signerName: string;
+      verificationCode: string;
+    }>;
+  } | null;
 }
 
 function formatVnd(v: number) {
@@ -137,10 +151,46 @@ export function ContractDetailView({
   const [deptAssistBusy, setDeptAssistBusy] = useState(false);
   const [deptSalaryHint, setDeptSalaryHint] = useState<string | null>(null);
   const [hydrated, setHydrated] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewPdfUrl, setPreviewPdfUrl] = useState<string | null>(null);
+  const [previewSha256, setPreviewSha256] = useState<string | null>(null);
+  const [loadingPdf, setLoadingPdf] = useState(false);
+  const [pdfError, setPdfError] = useState<string | null>(null);
 
   useEffect(() => {
     setHydrated(true);
   }, []);
+
+  useEffect(() => {
+    return () => {
+      if (previewPdfUrl) URL.revokeObjectURL(previewPdfUrl);
+    };
+  }, [previewPdfUrl]);
+
+  async function openDetailPdfReviewModal() {
+    setPreviewOpen(true);
+    setLoadingPdf(true);
+    setPdfError(null);
+    if (previewPdfUrl) {
+      URL.revokeObjectURL(previewPdfUrl);
+      setPreviewPdfUrl(null);
+    }
+    try {
+      const res = await fetch(`/api/contracts/${contract.id}/export?format=pdf&disposition=inline`);
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        setPdfError(errData.error ?? 'Không thể tải bản xem trước PDF');
+        return;
+      }
+      setPreviewSha256(res.headers.get('X-Preview-Sha256'));
+      const blob = await res.blob();
+      setPreviewPdfUrl(URL.createObjectURL(blob));
+    } catch {
+      setPdfError('Lỗi kết nối khi tải bản xem trước PDF');
+    } finally {
+      setLoadingPdf(false);
+    }
+  }
 
   const [showRenewalEditor, setShowRenewalEditor] = useState(false);
   const defaultNewStart = contract.endDate
@@ -204,6 +254,7 @@ export function ContractDetailView({
         return;
       }
       setFeedback({ type: 'ok', text: 'Đã khóa SHA-256 và trình Giám đốc phê duyệt & ký số!' });
+      setPreviewOpen(false);
       router.refresh();
     } finally {
       setBusy(false);
@@ -422,6 +473,28 @@ export function ContractDetailView({
               </div>
             </div>
 
+            {contract.salaryAdjustment && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/35 bg-emerald-500/10 p-3 text-xs">
+                <div>
+                  <span className="font-bold text-emerald-700 dark:text-emerald-300">
+                    Căn cứ Tờ trình nâng lương đã duyệt: {contract.salaryAdjustment.requestCode}
+                  </span>
+                  <p className="text-[11px] text-[var(--text-secondary)]">
+                    Đã ký bởi:{' '}
+                    {contract.salaryAdjustment.signatures
+                      .map((s) => `${s.signerName} (${s.signerRole} · ${s.verificationCode})`)
+                      .join(' · ')}
+                  </p>
+                </div>
+                <Link
+                  href={`/salary-requests?highlight=${contract.salaryAdjustment.id}`}
+                  className="font-semibold text-emerald-700 hover:underline dark:text-emerald-300"
+                >
+                  Xem tờ trình →
+                </Link>
+              </div>
+            )}
+
             {(contract.parentContractId || contract.childContracts.length > 0) && (
               <div className="flex flex-wrap items-center gap-2 rounded-xl border border-indigo-500/30 bg-indigo-500/10 p-3 text-xs">
                 <GitBranch className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
@@ -568,12 +641,22 @@ export function ContractDetailView({
             <div className="rounded-2xl border border-blue-500/40 bg-[var(--bg-card)] p-4 space-y-3">
               <h2 className="text-sm font-bold">Thao tác HR (Bản Nháp / Cần chỉnh sửa)</h2>
               <p className="text-xs text-[var(--text-secondary)]">
-                Hợp đồng đang mở chỉnh sửa. Khi hoàn tất rà soát điều khoản, bấm trình Giám đốc để khóa SHA-256 và ký số.
+                Hợp đồng đang mở chỉnh sửa. Xem lại đúng bản PDF trước khi bấm khóa SHA-256 và trình Giám đốc ký số.
               </p>
               <button
                 type="button"
                 disabled={busy}
-                onClick={submitDraftToDirector}
+                onClick={openDetailPdfReviewModal}
+                data-testid="detail-preview-pdf-btn"
+                className="flex min-h-[40px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 text-xs font-semibold text-amber-800 hover:bg-amber-500/20 dark:text-amber-300"
+              >
+                <Eye className="h-4 w-4" />
+                Xem trước PDF (Trước khi mã hóa)
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={openDetailPdfReviewModal}
                 data-testid="submit-to-director-btn"
                 className="flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-blue-900 px-4 text-xs font-semibold text-white hover:bg-blue-800 dark:bg-blue-600"
               >
@@ -1073,6 +1156,28 @@ export function ContractDetailView({
           </form>
         </div>
       )}
+
+      <PreLockPdfReviewModal
+        open={previewOpen}
+        onClose={() => setPreviewOpen(false)}
+        summary={{
+          title: contract.title,
+          employeeLabel: `${contract.employee.fullName} (${contract.employee.employeeCode})`,
+          contractTypeLabel: getContractTypeLabel(contract.contractType),
+          baseSalary: contract.baseSalary,
+          allowance: contract.allowance,
+          periodLabel: `${contract.startDate.slice(0, 10)} → ${
+            contract.endDate ? contract.endDate.slice(0, 10) : 'Không xác định'
+          }`,
+          salaryRequestCode: contract.salaryAdjustment?.requestCode ?? null,
+        }}
+        pdfUrl={previewPdfUrl}
+        previewSha256={previewSha256}
+        loadingPdf={loadingPdf}
+        pdfError={pdfError}
+        submittingLock={busy}
+        onConfirmLock={isDraftEditable ? submitDraftToDirector : undefined}
+      />
     </div>
   );
 }

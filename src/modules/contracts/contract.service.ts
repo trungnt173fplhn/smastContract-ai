@@ -84,6 +84,11 @@ export async function getContractDetailForActor(actor: SessionActor, id: string)
       },
       renewalReview: true,
       signatures: { orderBy: { signedAt: 'asc' } },
+      salaryAdjustment: {
+        include: {
+          signatures: { orderBy: { signedAt: 'asc' } },
+        },
+      },
     },
   });
 
@@ -120,6 +125,7 @@ export async function createContractForEmployee(
   input: {
     employeeId: string;
     templateId?: string | null;
+    salaryRequestId?: string | null;
     title: string;
     contractType: ContractType;
     position: string;
@@ -143,6 +149,47 @@ export async function createContractForEmployee(
     include: { department: true },
   });
   if (!employee) throw new Error('EMPLOYEE_NOT_FOUND');
+
+  let approvedSalaryRequest: {
+    id: string;
+    requestCode: string;
+    employeeId: string;
+    status: string;
+    proposedBaseSalary: number;
+    proposedAllowance: number;
+    signatures: Array<{ signerRole: string; signerName: string; verificationCode: string }>;
+  } | null = null;
+
+  if (input.salaryRequestId) {
+    const req = await prisma.salaryAdjustmentRequest.findUnique({
+      where: { id: input.salaryRequestId },
+      include: {
+        resultingContract: { select: { id: true } },
+        signatures: {
+          select: { signerRole: true, signerName: true, verificationCode: true },
+        },
+      },
+    });
+    if (!req) throw new Error('SALARY_REQUEST_NOT_FOUND');
+    if (req.status !== 'APPROVED' || req.resultingContract) {
+      throw new Error('SALARY_REQUEST_NOT_APPROVED');
+    }
+    if (req.employeeId !== employee.id) {
+      throw new Error('SALARY_REQUEST_EMPLOYEE_MISMATCH');
+    }
+    const hasDeptHead = req.signatures.some((s) => s.signerRole === 'DEPT_HEAD');
+    const hasDirector = req.signatures.some((s) => s.signerRole === 'DIRECTOR');
+    if (!hasDeptHead || !hasDirector) {
+      throw new Error('SALARY_REQUEST_SIGNATURES_INCOMPLETE');
+    }
+    if (
+      input.baseSalary !== req.proposedBaseSalary ||
+      input.allowance !== req.proposedAllowance
+    ) {
+      throw new Error('SALARY_MISMATCH_WITH_APPROVAL');
+    }
+    approvedSalaryRequest = req;
+  }
 
   const template = input.templateId
     ? await prisma.contractTemplate.findUnique({ where: { id: input.templateId } })
@@ -188,6 +235,13 @@ export async function createContractForEmployee(
     actorRole: actor.role,
   });
 
+  const approvalNote = approvedSalaryRequest
+    ? `[Căn cứ Tờ trình nâng lương đã duyệt: ${approvedSalaryRequest.requestCode} — ${approvedSalaryRequest.signatures
+        .map((s) => `${s.signerRole}: ${s.signerName} (${s.verificationCode})`)
+        .join(', ')}]`
+    : null;
+  const combinedNotes = [approvalNote, input.notes ?? null].filter(Boolean).join('\n') || null;
+
   const snap = input.submitToDirector
     ? buildContractSnapshot({
         contractCode,
@@ -207,37 +261,49 @@ export async function createContractForEmployee(
         startDate: startDate.toISOString(),
         endDate: endDate ? endDate.toISOString() : null,
         clauses,
-        notes: input.notes ?? null,
+        notes: combinedNotes,
       })
     : null;
 
   const status = input.submitToDirector ? 'PENDING_DIRECTOR' : 'DRAFT';
 
-  const created = await prisma.contract.create({
-    data: {
-      contractCode,
-      version: 1,
-      templateId: template?.id ?? null,
-      employeeId: employee.id,
-      createdById: actor.id,
-      title: input.title,
-      contractType: input.contractType,
-      status,
-      position: input.position,
-      departmentName: employee.department.name,
-      workLocation: input.workLocation,
-      baseSalary: input.baseSalary,
-      allowance: input.allowance,
-      workingHours: input.workingHours,
-      startDate,
-      endDate,
-      clausesJson,
-      notes: input.notes ?? null,
-      contentSnapshot: snap?.snapshot ?? null,
-      sha256Hash: snap?.sha256Hash ?? null,
-      lockedAt: input.submitToDirector ? new Date() : null,
-      aiReviewJson: JSON.stringify(aiReview),
-    },
+  const created = await prisma.$transaction(async (tx) => {
+    const contract = await tx.contract.create({
+      data: {
+        contractCode,
+        version: 1,
+        templateId: template?.id ?? null,
+        salaryAdjustmentId: approvedSalaryRequest?.id ?? null,
+        employeeId: employee.id,
+        createdById: actor.id,
+        title: input.title,
+        contractType: input.contractType,
+        status,
+        position: input.position,
+        departmentName: employee.department.name,
+        workLocation: input.workLocation,
+        baseSalary: input.baseSalary,
+        allowance: input.allowance,
+        workingHours: input.workingHours,
+        startDate,
+        endDate,
+        clausesJson,
+        notes: combinedNotes,
+        contentSnapshot: snap?.snapshot ?? null,
+        sha256Hash: snap?.sha256Hash ?? null,
+        lockedAt: input.submitToDirector ? new Date() : null,
+        aiReviewJson: JSON.stringify(aiReview),
+      },
+    });
+
+    if (approvedSalaryRequest) {
+      await tx.salaryAdjustmentRequest.update({
+        where: { id: approvedSalaryRequest.id },
+        data: { status: 'CONVERTED_TO_CONTRACT' },
+      });
+    }
+
+    return contract;
   });
 
   if (
@@ -277,10 +343,18 @@ export async function createContractForEmployee(
       contractCode: created.contractCode,
       templateCode: template?.code ?? null,
       employeeCode: employee.employeeCode,
+      salaryRequestCode: approvedSalaryRequest?.requestCode ?? null,
       status,
       sha256Hash: snap?.sha256Hash ?? null,
     },
   });
+
+  if (approvedSalaryRequest) {
+    await prisma.notification.updateMany({
+      where: { dedupeKey: `SALARY_APPROVED_HR:${approvedSalaryRequest.id}` },
+      data: { isRead: true },
+    });
+  }
 
   return created;
 }

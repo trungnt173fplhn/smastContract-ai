@@ -32,7 +32,7 @@ export async function listEmployeesForActor(actor: SessionActor) {
         select: { id: true, contractCode: true, status: true, version: true, endDate: true },
       },
     },
-    orderBy: [{ createdAt: 'desc' }],
+    orderBy: [{ createdAt: 'desc' }, { employeeCode: 'asc' }],
   });
 
   return employees.map((emp) => sanitizeEmployeeForActor(actor, emp));

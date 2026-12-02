@@ -9,6 +9,7 @@ import {
 const CreateContractSchema = z.object({
   employeeId: z.string().min(1),
   templateId: z.string().nullable().optional(),
+  salaryRequestId: z.string().nullable().optional(),
   title: z.string().min(4),
   contractType: z.enum([
     'PROBATION',
@@ -60,6 +61,26 @@ export async function POST(req: Request) {
     }
     if (error instanceof Error && error.message === 'EMPLOYEE_NOT_FOUND') {
       return NextResponse.json({ error: 'Không tìm thấy hồ sơ nhân sự' }, { status: 404 });
+    }
+    if (error instanceof Error && error.message === 'SALARY_REQUEST_NOT_FOUND') {
+      return NextResponse.json({ error: 'Không tìm thấy tờ trình nâng lương' }, { status: 404 });
+    }
+    if (
+      error instanceof Error &&
+      (error.message === 'SALARY_REQUEST_NOT_APPROVED' ||
+        error.message === 'SALARY_REQUEST_SIGNATURES_INCOMPLETE' ||
+        error.message === 'SALARY_REQUEST_EMPLOYEE_MISMATCH')
+    ) {
+      return NextResponse.json(
+        { error: 'Tờ trình nâng lương chưa đủ chữ ký duyệt (Trưởng phòng & Giám đốc) hoặc đã được dùng' },
+        { status: 409 },
+      );
+    }
+    if (error instanceof Error && error.message === 'SALARY_MISMATCH_WITH_APPROVAL') {
+      return NextResponse.json(
+        { error: 'Mức lương/phụ cấp phải khớp chính xác với Tờ trình nâng lương đã được Giám đốc ký duyệt' },
+        { status: 409 },
+      );
     }
     return NextResponse.json({ error: 'Không thể tạo hợp đồng' }, { status: 500 });
   }

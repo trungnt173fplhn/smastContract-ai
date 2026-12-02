@@ -82,3 +82,47 @@ export function generateVerificationCode(): string {
 export function sha256Hex(value: string): string {
   return crypto.createHash('sha256').update(value, 'utf8').digest('hex');
 }
+
+export interface CanonicalSalaryProposalPayload {
+  requestCode: string;
+  employeeId: string;
+  employeeCode: string;
+  departmentId: string;
+  sourceContractId: string | null;
+  currentBaseSalary: number;
+  currentAllowance: number;
+  proposedBaseSalary: number;
+  proposedAllowance: number;
+  currentPosition: string;
+  proposedPosition: string;
+  effectiveDate: string;
+  reason: string;
+}
+
+/**
+ * Produces deterministic JSON and SHA-256 digest for 2-level salary adjustment proposals.
+ */
+export function buildSalaryProposalSnapshot(payload: CanonicalSalaryProposalPayload): {
+  snapshot: string;
+  sha256Hash: string;
+} {
+  const normalized = {
+    requestCode: payload.requestCode,
+    employeeId: payload.employeeId,
+    employeeCode: payload.employeeCode,
+    departmentId: payload.departmentId,
+    sourceContractId: payload.sourceContractId,
+    currentBaseSalary: payload.currentBaseSalary,
+    currentAllowance: payload.currentAllowance,
+    proposedBaseSalary: payload.proposedBaseSalary,
+    proposedAllowance: payload.proposedAllowance,
+    currentPosition: payload.currentPosition,
+    proposedPosition: payload.proposedPosition,
+    effectiveDate: payload.effectiveDate,
+    reason: payload.reason,
+  };
+
+  const snapshot = JSON.stringify(normalized);
+  const sha256Hash = crypto.createHash('sha256').update(snapshot, 'utf8').digest('hex');
+  return { snapshot, sha256Hash };
+}

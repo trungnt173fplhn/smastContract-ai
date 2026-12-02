@@ -16,6 +16,7 @@ import {
   Radar,
   ShieldCheck,
   Sun,
+  TrendingUp,
   UserPlus,
   Users,
   X,
@@ -126,6 +127,7 @@ export function AppShell({
     { href: '/', label: 'Tổng quan', icon: LayoutDashboard, show: true },
     { href: '/employees', label: 'Nhân sự & Hồ sơ', icon: Users, show: true },
     { href: '/contracts', label: 'Hợp đồng & Gia hạn', icon: FileSignature, show: true },
+    { href: '/salary-requests', label: 'Đề xuất Nâng lương', icon: TrendingUp, show: true },
     { href: '/signatures', label: 'Lịch sử Ký số', icon: FileCheck2, show: true },
     {
       href: '/templates',

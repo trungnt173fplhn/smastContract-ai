@@ -108,6 +108,7 @@ test.describe('Full System Audit — Logic, RBAC, 3 Contract Types & UI/UX Contr
       '/api/contracts',
       '/api/templates',
       '/api/signatures',
+      '/api/salary-requests',
       '/api/policy-radar/sources',
       '/api/audit',
     ]) {
@@ -188,7 +189,10 @@ test.describe('Full System Audit — Logic, RBAC, 3 Contract Types & UI/UX Contr
 
     const hrEmpRes = await hrCtx.request.get(`${BASE_URL}/api/employees`);
     const hrEmpJson = await hrEmpRes.json();
-    const targetEmp = hrEmpJson.employees.find((e: { piiRestricted: boolean }) => !e.piiRestricted);
+    const targetEmp = hrEmpJson.employees.find(
+      (e: { piiRestricted: boolean; onboardingStatus?: string }) =>
+        !e.piiRestricted && e.onboardingStatus === 'ACTIVE',
+    );
     expect(targetEmp).toBeTruthy();
 
     const tplRes = await hrCtx.request.get(`${BASE_URL}/api/templates`);
@@ -425,6 +429,7 @@ test.describe('Full System Audit — Logic, RBAC, 3 Contract Types & UI/UX Contr
       '/employees',
       '/contracts',
       '/contracts/new',
+      '/salary-requests',
       '/signatures',
       '/templates',
       '/policy-radar',
@@ -433,6 +438,7 @@ test.describe('Full System Audit — Logic, RBAC, 3 Contract Types & UI/UX Contr
     const paginatedRoutes = new Set([
       '/employees',
       '/contracts',
+      '/salary-requests',
       '/signatures',
       '/templates',
       '/policy-radar',

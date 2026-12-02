@@ -86,58 +86,70 @@ enum PolicyReviewStatus {
   APPLIED_TO_TEMPLATE
 }
 
+enum SalaryAdjustmentStatus {
+  PENDING_DEPT_HEAD
+  PENDING_DIRECTOR
+  APPROVED
+  REJECTED
+  CONVERTED_TO_CONTRACT
+}
+
 model Department {
-  id        String            @id @default(cuid())
-  code      String            @unique
-  name      String
-  users     User[]
-  employees EmployeeProfile[]
-  createdAt DateTime          @default(now())
+  id             String                    @id @default(cuid())
+  code           String                    @unique
+  name           String
+  users          User[]
+  employees      EmployeeProfile[]
+  salaryRequests SalaryAdjustmentRequest[]
+  createdAt      DateTime                  @default(now())
 }
 
 model User {
-  id               String            @id @default(cuid())
-  email            String            @unique
-  passwordHash     String
-  fullName         String
-  role             Role
-  title            String
-  departmentId     String?
-  department       Department?       @relation(fields: [departmentId], references: [id])
-  employeeProfile  EmployeeProfile?
-  createdContracts Contract[]        @relation("ContractCreator")
-  signatures       SignatureRecord[]
-  notifications    Notification[]
-  auditLogs        AuditLog[]
-  createdAt        DateTime          @default(now())
+  id                       String                      @id @default(cuid())
+  email                    String                      @unique
+  passwordHash             String
+  fullName                 String
+  role                     Role
+  title                    String
+  departmentId             String?
+  department               Department?                 @relation(fields: [departmentId], references: [id])
+  employeeProfile          EmployeeProfile?
+  createdContracts         Contract[]                  @relation("ContractCreator")
+  signatures               SignatureRecord[]
+  createdSalaryRequests    SalaryAdjustmentRequest[]   @relation("SalaryRequestCreator")
+  salaryRequestSignatures  SalaryAdjustmentSignature[]
+  notifications            Notification[]
+  auditLogs                AuditLog[]
+  createdAt                DateTime                    @default(now())
 }
 
 model EmployeeProfile {
-  id                    String           @id @default(cuid())
-  userId                String?          @unique
-  user                  User?            @relation(fields: [userId], references: [id])
-  employeeCode          String           @unique
+  id                    String                    @id @default(cuid())
+  userId                String?                   @unique
+  user                  User?                     @relation(fields: [userId], references: [id])
+  employeeCode          String                    @unique
   fullName              String
-  email                 String           @unique
+  email                 String                    @unique
   phone                 String
   departmentId          String
-  department            Department       @relation(fields: [departmentId], references: [id])
+  department            Department                @relation(fields: [departmentId], references: [id])
   position              String
-  employmentType        EmploymentType   @default(PROBATION)
-  onboardingStatus      OnboardingStatus @default(PENDING_PROFILE)
+  employmentType        EmploymentType            @default(PROBATION)
+  onboardingStatus      OnboardingStatus          @default(PENDING_PROFILE)
   // Sensitive PII fields (filtered by RBAC)
   nationalId            String?
   taxCode               String?
   bankName              String?
   bankAccount           String?
-  address               String?          @db.Text
+  address               String?                   @db.Text
   dateOfBirth           String?
   emergencyContactName  String?
   emergencyContactPhone String?
   profileSubmittedAt    DateTime?
   contracts             Contract[]
-  createdAt             DateTime         @default(now())
-  updatedAt             DateTime         @updatedAt
+  salaryRequests        SalaryAdjustmentRequest[]
+  createdAt             DateTime                  @default(now())
+  updatedAt             DateTime                  @updatedAt
 }
 
 model ContractTemplate {
@@ -188,14 +200,67 @@ model Contract {
   notes            String?           @db.Text
   contentSnapshot  String?           @db.LongText
   sha256Hash       String?
-  aiReviewJson     String?           @db.LongText
-  lockedAt         DateTime?
-  renewalReview    RenewalReview?
-  signatures       SignatureRecord[]
-  createdAt        DateTime          @default(now())
-  updatedAt        DateTime          @updatedAt
+  aiReviewJson            String?                   @db.LongText
+  lockedAt                DateTime?
+  salaryAdjustmentId      String?                   @unique
+  salaryAdjustment        SalaryAdjustmentRequest?  @relation("ApprovedSalaryContract", fields: [salaryAdjustmentId], references: [id])
+  sourceSalaryAdjustments SalaryAdjustmentRequest[] @relation("SourceSalaryContract")
+  renewalReview           RenewalReview?
+  signatures              SignatureRecord[]
+  createdAt               DateTime                  @default(now())
+  updatedAt               DateTime                  @updatedAt
 
   @@unique([contractCode, version])
+}
+
+model SalaryAdjustmentRequest {
+  id                 String                      @id @default(cuid())
+  requestCode        String                      @unique
+  employeeId         String
+  employee           EmployeeProfile             @relation(fields: [employeeId], references: [id])
+  sourceContractId   String?
+  sourceContract     Contract?                   @relation("SourceSalaryContract", fields: [sourceContractId], references: [id])
+  createdById        String
+  createdBy          User                        @relation("SalaryRequestCreator", fields: [createdById], references: [id])
+  departmentId       String
+  department         Department                  @relation(fields: [departmentId], references: [id])
+  status             SalaryAdjustmentStatus      @default(PENDING_DEPT_HEAD)
+  currentBaseSalary  Int
+  currentAllowance   Int                         @default(0)
+  proposedBaseSalary Int
+  proposedAllowance  Int                         @default(0)
+  currentPosition    String
+  proposedPosition   String
+  effectiveDate      DateTime
+  reason             String                      @db.Text
+  aiAdvisoryJson     String?                     @db.LongText
+  contentSnapshot    String                      @db.LongText
+  sha256Hash         String
+  rejectionReason    String?                     @db.Text
+  resultingContract  Contract?                   @relation("ApprovedSalaryContract")
+  signatures         SalaryAdjustmentSignature[]
+  createdAt          DateTime                    @default(now())
+  updatedAt          DateTime                    @updatedAt
+
+  @@index([employeeId, status])
+  @@index([departmentId, status])
+}
+
+model SalaryAdjustmentSignature {
+  id               String                  @id @default(cuid())
+  salaryRequestId  String
+  salaryRequest    SalaryAdjustmentRequest @relation(fields: [salaryRequestId], references: [id], onDelete: Cascade)
+  signerId         String
+  signer           User                    @relation(fields: [signerId], references: [id])
+  signerRole       Role
+  signerName       String
+  signatureImage   String                  @db.LongText
+  documentHash     String
+  verificationCode String
+  comment          String?                 @db.Text
+  ipAddress        String
+  userAgent        String                  @db.Text
+  signedAt         DateTime                @default(now())
 }
 
 model RenewalReview {

@@ -1,6 +1,7 @@
 import { PrismaClient } from '@prisma/client';
 import {
   buildContractSnapshot,
+  buildSalaryProposalSnapshot,
   computeAuditEntryHash,
   generateVerificationCode,
   sha256Hex,
@@ -35,6 +36,8 @@ async function main() {
   await prisma.policySource.deleteMany();
   await prisma.signatureRecord.deleteMany();
   await prisma.renewalReview.deleteMany();
+  await prisma.salaryAdjustmentSignature.deleteMany();
+  await prisma.salaryAdjustmentRequest.deleteMany();
   await prisma.contract.deleteMany();
   await prisma.contractTemplate.deleteMany();
   await prisma.employeeProfile.deleteMany();
@@ -960,6 +963,142 @@ async function main() {
       details: { decision: 'APPROVE_RENEWAL', milestoneDays: 3 },
     },
   ];
+
+  // Seed 2-level Salary Adjustment Proposals (Approved / Pending Director / Pending Dept Head)
+  const slr1Eff = addDays(now, 15);
+  const slr1Snap = buildSalaryProposalSnapshot({
+    requestCode: 'SLR-2026-001',
+    employeeId: empHa.id,
+    employeeCode: empHa.employeeCode,
+    departmentId: deptTech.id,
+    sourceContractId: contractHa.id,
+    currentBaseSalary: 28_000_000,
+    currentAllowance: 2_500_000,
+    proposedBaseSalary: 33_000_000,
+    proposedAllowance: 3_000_000,
+    currentPosition: empHa.position,
+    proposedPosition: 'Lead Product Designer',
+    effectiveDate: slr1Eff.toISOString().slice(0, 10),
+    reason: 'Hoàn thành xuất sắc thiết kế UI/UX Smart Contract AI v3.0 và vượt KPI Q4.',
+  });
+  await prisma.salaryAdjustmentRequest.create({
+    data: {
+      requestCode: 'SLR-2026-001',
+      employeeId: empHa.id,
+      sourceContractId: contractHa.id,
+      createdById: userHr.id,
+      departmentId: deptTech.id,
+      status: 'APPROVED',
+      currentBaseSalary: 28_000_000,
+      currentAllowance: 2_500_000,
+      proposedBaseSalary: 33_000_000,
+      proposedAllowance: 3_000_000,
+      currentPosition: empHa.position,
+      proposedPosition: 'Lead Product Designer',
+      effectiveDate: slr1Eff,
+      reason: 'Hoàn thành xuất sắc thiết kế UI/UX Smart Contract AI v3.0 và vượt KPI Q4.',
+      aiAdvisoryJson: JSON.stringify({
+        advisoryOnly: true,
+        provider: 'rule-engine',
+        increasePercent: 18,
+        monthlyDelta: 5_500_000,
+        annualEmployerCostDelta: 78_900_000,
+        budgetRisk: 'MEDIUM',
+        summary: 'Mức tăng +18% phù hợp vai trò Lead Product Designer và nằm trong khung ngân sách Q1.',
+        directorChecklist: ['Thăng chức lên Lead Product Designer', 'Đã có đánh giá KPI từ Trưởng bộ phận Kỹ thuật'],
+      }),
+      contentSnapshot: slr1Snap.snapshot,
+      sha256Hash: slr1Snap.sha256Hash,
+      signatures: {
+        create: [
+          {
+            signerId: userDeptHead.id,
+            signerRole: 'DEPT_HEAD',
+            signerName: userDeptHead.fullName,
+            signatureImage: makeSigSvg('Lê Minh Quân (Dept)'),
+            documentHash: slr1Snap.sha256Hash,
+            verificationCode: generateVerificationCode(),
+            comment: 'Đồng ý thăng chức Lead Designer',
+            ipAddress: '127.0.0.1',
+            userAgent: 'SeedScript',
+          },
+          {
+            signerId: userDirector.id,
+            signerRole: 'DIRECTOR',
+            signerName: userDirector.fullName,
+            signatureImage: makeSigSvg('Trần Bảo Long (Dir)', '#047857'),
+            documentHash: slr1Snap.sha256Hash,
+            verificationCode: generateVerificationCode(),
+            comment: 'Phê duyệt ngân sách quý tới',
+            ipAddress: '127.0.0.1',
+            userAgent: 'SeedScript',
+          },
+        ],
+      },
+    },
+  });
+
+  const slr2Eff = addDays(now, 10);
+  const slr2Snap = buildSalaryProposalSnapshot({
+    requestCode: 'SLR-2026-002',
+    employeeId: empHuy.id,
+    employeeCode: empHuy.employeeCode,
+    departmentId: deptTech.id,
+    sourceContractId: contractHuy.id,
+    currentBaseSalary: 32_000_000,
+    currentAllowance: 3_000_000,
+    proposedBaseSalary: 38_000_000,
+    proposedAllowance: 3_500_000,
+    currentPosition: empHuy.position,
+    proposedPosition: 'Senior AI Infrastructure Engineer',
+    effectiveDate: slr2Eff.toISOString().slice(0, 10),
+    reason: 'Vận hành hệ thống AI & zero-downtime deployment vượt SLA 99.95%.',
+  });
+  await prisma.salaryAdjustmentRequest.create({
+    data: {
+      requestCode: 'SLR-2026-002',
+      employeeId: empHuy.id,
+      sourceContractId: contractHuy.id,
+      createdById: userDeptHead.id,
+      departmentId: deptTech.id,
+      status: 'PENDING_DIRECTOR',
+      currentBaseSalary: 32_000_000,
+      currentAllowance: 3_000_000,
+      proposedBaseSalary: 38_000_000,
+      proposedAllowance: 3_500_000,
+      currentPosition: empHuy.position,
+      proposedPosition: 'Senior AI Infrastructure Engineer',
+      effectiveDate: slr2Eff,
+      reason: 'Vận hành hệ thống AI & zero-downtime deployment vượt SLA 99.95%.',
+      aiAdvisoryJson: JSON.stringify({
+        advisoryOnly: true,
+        provider: 'rule-engine',
+        increasePercent: 18.6,
+        monthlyDelta: 6_500_000,
+        annualEmployerCostDelta: 93_480_000,
+        budgetRisk: 'MEDIUM',
+        summary: 'Đề xuất tăng +18.6% cho vị trí hạ tầng trọng yếu.',
+        directorChecklist: ['Trưởng bộ phận đã ký đề xuất bước 1', 'Chờ Giám đốc ký duyệt ngân sách'],
+      }),
+      contentSnapshot: slr2Snap.snapshot,
+      sha256Hash: slr2Snap.sha256Hash,
+      signatures: {
+        create: [
+          {
+            signerId: userDeptHead.id,
+            signerRole: 'DEPT_HEAD',
+            signerName: userDeptHead.fullName,
+            signatureImage: makeSigSvg('Lê Minh Quân (Dept)'),
+            documentHash: slr2Snap.sha256Hash,
+            verificationCode: generateVerificationCode(),
+            comment: 'Trưởng phòng ký đề xuất tăng bậc',
+            ipAddress: '127.0.0.1',
+            userAgent: 'SeedScript',
+          },
+        ],
+      },
+    },
+  });
 
   let prevHash = 'GENESIS';
   for (let i = 0; i < events.length; i++) {

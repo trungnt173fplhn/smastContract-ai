@@ -71,14 +71,25 @@ export async function recordLogoutAudit(actor: SessionActor | null) {
   });
 }
 
+const PRIMARY_DEMO_EMAIL_BY_ROLE: Record<'HR' | 'DEPT_HEAD' | 'DIRECTOR' | 'EMPLOYEE', string> = {
+  HR: 'hr@smartcontract.ai',
+  DEPT_HEAD: 'tech.lead@smartcontract.ai',
+  DIRECTOR: 'director@smartcontract.ai',
+  EMPLOYEE: 'thuha@smartcontract.ai',
+};
+
 export async function listPrimaryDemoAccounts() {
   const users = await prisma.user.findMany({
     include: { department: true },
-    orderBy: { createdAt: 'asc' },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
   });
   const roles = ['HR', 'DEPT_HEAD', 'DIRECTOR', 'EMPLOYEE'] as const;
   return roles
-    .map((r) => users.find((u) => u.role === r))
+    .map(
+      (r) =>
+        users.find((u) => u.role === r && u.email === PRIMARY_DEMO_EMAIL_BY_ROLE[r]) ??
+        users.find((u) => u.role === r),
+    )
     .filter((u): u is NonNullable<typeof u> => Boolean(u))
     .map((u) => ({
       id: u.id,

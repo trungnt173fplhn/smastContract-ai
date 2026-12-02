@@ -107,6 +107,19 @@ export default async function ContractDetailPage({
             signedAt: ls.signedAt.toISOString(),
             contract: ls.contract,
           })),
+          salaryAdjustment: contract.salaryAdjustment
+            ? {
+                id: contract.salaryAdjustment.id,
+                requestCode: contract.salaryAdjustment.requestCode,
+                proposedBaseSalary: contract.salaryAdjustment.proposedBaseSalary,
+                proposedAllowance: contract.salaryAdjustment.proposedAllowance,
+                signatures: contract.salaryAdjustment.signatures.map((s) => ({
+                  signerRole: s.signerRole,
+                  signerName: s.signerName,
+                  verificationCode: s.verificationCode,
+                })),
+              }
+            : null,
         }}
       />
     </AppShell>

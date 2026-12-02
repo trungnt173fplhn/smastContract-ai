@@ -11,13 +11,16 @@ export async function GET(
   const { id } = await context.params;
   const { searchParams } = new URL(req.url);
   const format = searchParams.get('format') === 'docx' ? 'docx' : 'pdf';
+  const isInline = searchParams.get('disposition') === 'inline' && format === 'pdf';
 
   try {
-    const file = await exportContractDocument(actor, id, format);
+    const file = await exportContractDocument(actor, id, format, { inlinePreview: isInline });
     return new NextResponse(new Uint8Array(file.buffer), {
       headers: {
         'Content-Type': file.contentType,
-        'Content-Disposition': `attachment; filename="${file.filename}"`,
+        'Content-Disposition': `${isInline ? 'inline' : 'attachment'}; filename="${file.filename}"`,
+        'Cache-Control': 'no-store',
+        ...(file.previewSha256 ? { 'X-Preview-Sha256': file.previewSha256 } : {}),
       },
     });
   } catch (error) {
