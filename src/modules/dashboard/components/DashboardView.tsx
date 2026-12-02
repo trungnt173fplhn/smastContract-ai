@@ -92,7 +92,13 @@ export function DashboardView({
   const activeContracts = contracts.filter(
     (c) => c.status === 'ACTIVE' || c.status === 'EXPIRING_SOON',
   );
-  const expiringList = contracts.filter((c) => c.milestoneBucket !== null);
+  const expiringList = contracts
+    .filter((c) => c.milestoneBucket !== null)
+    .sort((a, b) => (a.daysUntilExpiry ?? 999) - (b.daysUntilExpiry ?? 999));
+  const DASHBOARD_LIST_LIMIT = 4;
+  const visibleExpiring = expiringList.slice(0, DASHBOARD_LIST_LIMIT);
+  const visiblePendingDirector = pendingDirector.slice(0, DASHBOARD_LIST_LIMIT);
+  const visiblePendingEmployees = pendingEmployees.slice(0, DASHBOARD_LIST_LIMIT);
 
   async function handleRunScan() {
     setScanning(true);
@@ -215,7 +221,13 @@ export function DashboardView({
                 Có {pendingEmployees.length} nhân sự mới đã khai báo xong hồ sơ — Cần HR tạo hợp đồng!
               </p>
               <p className="mt-0.5 text-xs font-medium text-blue-900 dark:text-blue-200/90">
-                {pendingEmployees.map((e) => `${e.fullName} (${e.position})`).join(', ')}
+                {pendingEmployees
+                  .slice(0, 3)
+                  .map((e) => `${e.fullName} (${e.position})`)
+                  .join(', ')}
+                {pendingEmployees.length > 3
+                  ? ` và ${pendingEmployees.length - 3} nhân sự khác`
+                  : ''}
               </p>
             </div>
           </div>
@@ -240,7 +252,11 @@ export function DashboardView({
                 Cảnh báo khẩn cấp (Mốc ≤ 3 ngày): {urgent3d.length} hợp đồng sắp hết hạn!
               </p>
               <p className="mt-0.5 text-xs font-medium text-rose-900 dark:text-rose-200/90">
-                {urgent3d.map((c) => `${c.contractCode} - ${c.employee.fullName}`).join(', ')}
+                {urgent3d
+                  .slice(0, 3)
+                  .map((c) => `${c.contractCode} - ${c.employee.fullName}`)
+                  .join(', ')}
+                {urgent3d.length > 3 ? ` và ${urgent3d.length - 3} hợp đồng khác` : ''}
               </p>
             </div>
           </div>
@@ -329,53 +345,63 @@ export function DashboardView({
             </div>
             <Link
               href="/contracts"
-              className="text-xs font-semibold text-blue-600 hover:underline dark:text-blue-400"
+              className="shrink-0 text-xs font-semibold text-blue-600 hover:underline dark:text-blue-400"
             >
-              Xem tất cả →
+              Xem tất cả ({expiringList.length}) →
             </Link>
           </div>
 
-          <div className="mt-3 space-y-3">
-            {expiringList.length === 0 ? (
+          <div className="mt-3 space-y-2.5">
+            {visibleExpiring.length === 0 ? (
               <p className="py-8 text-center text-sm text-[var(--text-secondary)]">
                 Không có hợp đồng nào trong mốc cảnh báo 45 ngày.
               </p>
             ) : (
-              expiringList.map((c) => (
-                <Link
-                  key={c.id}
-                  href={`/contracts/${c.id}`}
-                  className="block rounded-xl border border-[var(--border-color)] bg-[var(--bg-page)] p-3.5 transition hover:border-blue-500/60"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-xs font-bold text-blue-700 dark:text-blue-400">
-                        {c.contractCode}
-                      </span>
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
-                          c.milestoneBucket === 3
-                            ? 'bg-rose-600 text-white'
-                            : c.milestoneBucket === 30
-                              ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300'
-                              : 'bg-blue-500/15 text-blue-700 dark:text-blue-300'
-                        }`}
-                      >
-                        Còn {c.daysUntilExpiry} ngày (Mốc {c.milestoneBucket}d)
-                      </span>
+              <>
+                {visibleExpiring.map((c) => (
+                  <Link
+                    key={c.id}
+                    href={`/contracts/${c.id}`}
+                    className="block rounded-xl border border-[var(--border-color)] bg-[var(--bg-page)] p-3 transition hover:border-blue-500/60"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-xs font-bold text-blue-700 dark:text-blue-400">
+                          {c.contractCode}
+                        </span>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                            c.milestoneBucket === 3
+                              ? 'bg-rose-600 text-white'
+                              : c.milestoneBucket === 30
+                                ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300'
+                                : 'bg-blue-500/15 text-blue-700 dark:text-blue-300'
+                          }`}
+                        >
+                          Còn {c.daysUntilExpiry} ngày (Mốc {c.milestoneBucket}d)
+                        </span>
+                      </div>
+                      <ContractStatusBadge status={c.status} />
                     </div>
-                    <ContractStatusBadge status={c.status} />
-                  </div>
 
-                  <p className="mt-2 text-sm font-semibold">
-                    {c.employee.fullName} ·{' '}
-                    <span className="font-normal text-[var(--text-secondary)]">{c.position}</span>
-                  </p>
-                  <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-                    {c.departmentName} · Lương: {formatVnd(c.baseSalary)}
-                  </p>
-                </Link>
-              ))
+                    <p className="mt-1.5 text-sm font-semibold">
+                      {c.employee.fullName} ·{' '}
+                      <span className="font-normal text-[var(--text-secondary)]">{c.position}</span>
+                    </p>
+                    <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+                      {c.departmentName} · Lương: {formatVnd(c.baseSalary)}
+                    </p>
+                  </Link>
+                ))}
+                {expiringList.length > DASHBOARD_LIST_LIMIT && (
+                  <Link
+                    href="/contracts"
+                    className="flex min-h-[38px] items-center justify-center rounded-xl border border-dashed border-[var(--border-color)] text-xs font-semibold text-blue-600 hover:bg-[var(--bg-muted)] dark:text-blue-400"
+                  >
+                    Xem thêm {expiringList.length - DASHBOARD_LIST_LIMIT} hợp đồng sắp hết hạn →
+                  </Link>
+                )}
+              </>
             )}
           </div>
         </section>
@@ -390,34 +416,50 @@ export function DashboardView({
                     Các hợp đồng HR đã trình ký kèm kết quả rà soát AI
                   </p>
                 </div>
+                <Link
+                  href="/contracts"
+                  className="shrink-0 text-xs font-semibold text-blue-600 hover:underline dark:text-blue-400"
+                >
+                  Xem tất cả ({pendingDirector.length}) →
+                </Link>
               </div>
-              <div className="mt-3 space-y-3">
-                {pendingDirector.length === 0 ? (
+              <div className="mt-3 space-y-2.5">
+                {visiblePendingDirector.length === 0 ? (
                   <p className="py-8 text-center text-sm text-[var(--text-secondary)]">
                     Hiện không có hợp đồng nào chờ Giám đốc ký.
                   </p>
                 ) : (
-                  pendingDirector.map((c) => (
-                    <Link
-                      key={c.id}
-                      href={`/contracts/${c.id}`}
-                      className="flex flex-col gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3.5 transition hover:border-emerald-500"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-xs font-bold text-emerald-700 dark:text-emerald-400">
-                          {c.contractCode} (v{c.version})
+                  <>
+                    {visiblePendingDirector.map((c) => (
+                      <Link
+                        key={c.id}
+                        href={`/contracts/${c.id}`}
+                        className="flex flex-col gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3 transition hover:border-emerald-500"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-mono text-xs font-bold text-emerald-700 dark:text-emerald-400">
+                            {c.contractCode} (v{c.version})
+                          </span>
+                          <ContractStatusBadge status={c.status} />
+                        </div>
+                        <p className="text-sm font-semibold">{c.title}</p>
+                        <p className="text-xs text-[var(--text-secondary)]">
+                          {c.employee.fullName} · {c.departmentName} · {formatVnd(c.baseSalary)}
+                        </p>
+                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                          Mở xem & Ký số ngay <ArrowRight className="h-3.5 w-3.5" />
                         </span>
-                        <ContractStatusBadge status={c.status} />
-                      </div>
-                      <p className="text-sm font-semibold">{c.title}</p>
-                      <p className="text-xs text-[var(--text-secondary)]">
-                        {c.employee.fullName} · {c.departmentName} · {formatVnd(c.baseSalary)}
-                      </p>
-                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-                        Mở xem & Ký số ngay <ArrowRight className="h-3.5 w-3.5" />
-                      </span>
-                    </Link>
-                  ))
+                      </Link>
+                    ))}
+                    {pendingDirector.length > DASHBOARD_LIST_LIMIT && (
+                      <Link
+                        href="/contracts"
+                        className="flex min-h-[38px] items-center justify-center rounded-xl border border-dashed border-[var(--border-color)] text-xs font-semibold text-blue-600 hover:bg-[var(--bg-muted)] dark:text-blue-400"
+                      >
+                        Xem thêm {pendingDirector.length - DASHBOARD_LIST_LIMIT} hợp đồng chờ ký số →
+                      </Link>
+                    )}
+                  </>
                 )}
               </div>
             </>
@@ -438,44 +480,54 @@ export function DashboardView({
                 </div>
                 <Link
                   href="/employees"
-                  className="text-xs font-semibold text-blue-600 hover:underline dark:text-blue-400"
+                  className="shrink-0 text-xs font-semibold text-blue-600 hover:underline dark:text-blue-400"
                 >
                   <span className="inline-flex items-center gap-1">
-                    <Users className="h-3.5 w-3.5" /> Nhân sự
+                    <Users className="h-3.5 w-3.5" /> Xem tất cả ({actor.role === 'HR' ? pendingEmployees.length : totalEmployees})
                   </span>
                 </Link>
               </div>
 
-              <div className="mt-3 space-y-3">
-                {actor.role === 'HR' && pendingEmployees.length > 0 ? (
-                  pendingEmployees.map((emp) => (
-                    <div
-                      key={emp.id}
-                      className="flex flex-col gap-3 rounded-xl border border-blue-500/30 bg-blue-500/5 p-3.5 sm:flex-row sm:items-center sm:justify-between"
-                    >
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono text-xs font-bold text-blue-700 dark:text-blue-400">
-                            {emp.employeeCode}
-                          </span>
-                          <span className="rounded-full bg-blue-600 px-2 py-0.5 text-[10px] font-bold text-white">
-                            MỚI KHAI BÁO
-                          </span>
-                        </div>
-                        <p className="mt-1 text-sm font-semibold">{emp.fullName}</p>
-                        <p className="text-xs text-[var(--text-secondary)]">
-                          {emp.position} · {emp.departmentName}
-                        </p>
-                      </div>
-                      <Link
-                        href={`/contracts/new?employeeId=${emp.id}`}
-                        className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl bg-blue-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-800 dark:bg-blue-600"
+              <div className="mt-3 space-y-2.5">
+                {actor.role === 'HR' && visiblePendingEmployees.length > 0 ? (
+                  <>
+                    {visiblePendingEmployees.map((emp) => (
+                      <div
+                        key={emp.id}
+                        className="flex flex-col gap-3 rounded-xl border border-blue-500/30 bg-blue-500/5 p-3 sm:flex-row sm:items-center sm:justify-between"
                       >
-                        <FilePlus2 className="h-3.5 w-3.5" />
-                        Tạo HĐLĐ
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono text-xs font-bold text-blue-700 dark:text-blue-400">
+                              {emp.employeeCode}
+                            </span>
+                            <span className="rounded-full bg-blue-600 px-2 py-0.5 text-[10px] font-bold text-white">
+                              MỚI KHAI BÁO
+                            </span>
+                          </div>
+                          <p className="mt-1 text-sm font-semibold">{emp.fullName}</p>
+                          <p className="text-xs text-[var(--text-secondary)]">
+                            {emp.position} · {emp.departmentName}
+                          </p>
+                        </div>
+                        <Link
+                          href={`/contracts/new?employeeId=${emp.id}`}
+                          className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl bg-blue-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-800 dark:bg-blue-600"
+                        >
+                          <FilePlus2 className="h-3.5 w-3.5" />
+                          Tạo HĐLĐ
+                        </Link>
+                      </div>
+                    ))}
+                    {pendingEmployees.length > DASHBOARD_LIST_LIMIT && (
+                      <Link
+                        href="/employees"
+                        className="flex min-h-[38px] items-center justify-center rounded-xl border border-dashed border-[var(--border-color)] text-xs font-semibold text-blue-600 hover:bg-[var(--bg-muted)] dark:text-blue-400"
+                      >
+                        Xem thêm {pendingEmployees.length - DASHBOARD_LIST_LIMIT} nhân sự chờ tạo hợp đồng →
                       </Link>
-                    </div>
-                  ))
+                    )}
+                  </>
                 ) : (
                   contracts.slice(0, 4).map((c) => (
                     <Link
