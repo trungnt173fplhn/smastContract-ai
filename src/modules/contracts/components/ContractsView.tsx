@@ -7,6 +7,7 @@ import type { ContractType } from '@prisma/client';
 import type { SessionActor } from '@/core/security/rbac';
 import { getContractCategory, getContractTypeLabel } from '@/modules/contracts/contract.domain';
 import { ContractStatusBadge } from '@/shared/components/RoleBadge';
+import { PaginationBar, paginateItems } from '@/shared/components/PaginationBar';
 
 export interface ContractListItem {
   id: string;
@@ -50,6 +51,8 @@ export function ContractsView({
   const [filter, setFilter] = useState<string>('ALL');
   const [typeFilter, setTypeFilter] = useState<'ALL' | 'PROBATION' | 'LABOR' | 'SALARY_INCREASE'>('ALL');
   const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
 
   const filtered = contracts.filter((c) => {
     if (filter === 'M3' && c.milestoneBucket !== 3) return false;
@@ -119,7 +122,10 @@ export function ContractsView({
           <button
             key={t.id}
             type="button"
-            onClick={() => setFilter(t.id)}
+            onClick={() => {
+              setFilter(t.id);
+              setPage(1);
+            }}
             className={`min-h-[38px] cursor-pointer rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
               filter === t.id
                 ? 'border-blue-600 bg-blue-900 text-white dark:bg-blue-600'
@@ -142,9 +148,10 @@ export function ContractsView({
           <button
             key={tf.id}
             type="button"
-            onClick={() =>
-              setTypeFilter(tf.id as 'ALL' | 'PROBATION' | 'LABOR' | 'SALARY_INCREASE')
-            }
+            onClick={() => {
+              setTypeFilter(tf.id as 'ALL' | 'PROBATION' | 'LABOR' | 'SALARY_INCREASE');
+              setPage(1);
+            }}
             className={`min-h-[34px] cursor-pointer rounded-xl border px-3 text-xs font-semibold transition ${
               typeFilter === tf.id
                 ? 'border-indigo-600 bg-indigo-600 text-white'
@@ -161,26 +168,33 @@ export function ContractsView({
         <input
           type="text"
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          onChange={(e) => {
+            setSearch(e.target.value);
+            setPage(1);
+          }}
           placeholder="Tìm theo mã hợp đồng, nhân viên, phòng ban..."
           className="min-h-[42px] w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-card)] pl-9 pr-3 text-sm outline-none focus:border-blue-500"
         />
       </div>
 
-      <div className="hidden overflow-x-auto rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] md:block">
-        <table className="w-full text-left text-sm">
-          <thead className="border-b border-[var(--border-color)] bg-[var(--bg-muted)]/60 text-xs uppercase text-[var(--text-secondary)]">
-            <tr>
-              <th className="px-4 py-3">Mã HĐ / Phiên bản</th>
-              <th className="px-4 py-3">Nhân viên & Vị trí</th>
-              <th className="px-4 py-3">Thu nhập</th>
-              <th className="px-4 py-3">Thời hạn / Mốc nhắc</th>
-              <th className="px-4 py-3">Trạng thái</th>
-              <th className="px-4 py-3 text-right">Chi tiết</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-[var(--border-color)]">
-            {filtered.map((c) => (
+      {(() => {
+        const paged = paginateItems(filtered, page, pageSize);
+        return (
+          <>
+            <div className="hidden overflow-x-auto rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] md:block">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-[var(--border-color)] bg-[var(--bg-muted)]/60 text-xs uppercase text-[var(--text-secondary)]">
+                  <tr>
+                    <th className="px-4 py-3">Mã HĐ / Phiên bản</th>
+                    <th className="px-4 py-3">Nhân viên & Vị trí</th>
+                    <th className="px-4 py-3">Thu nhập</th>
+                    <th className="px-4 py-3">Thời hạn / Mốc nhắc</th>
+                    <th className="px-4 py-3">Trạng thái</th>
+                    <th className="px-4 py-3 text-right">Chi tiết</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border-color)]">
+                  {paged.items.map((c) => (
               <tr key={c.id} className="hover:bg-[var(--bg-muted)]/30">
                 <td className="px-4 py-3">
                   <Link href={`/contracts/${c.id}`} className="group block">
@@ -250,7 +264,7 @@ export function ContractsView({
       </div>
 
       <div className="space-y-3 md:hidden">
-        {filtered.map((c) => (
+        {paged.items.map((c) => (
           <Link
             key={c.id}
             href={`/contracts/${c.id}`}
@@ -281,6 +295,18 @@ export function ContractsView({
           </Link>
         ))}
       </div>
+
+      <PaginationBar
+        totalItems={filtered.length}
+        currentPage={paged.safePage}
+        pageSize={pageSize}
+        onPageChange={setPage}
+        onPageSizeChange={setPageSize}
+        itemLabel="hợp đồng"
+      />
+          </>
+        );
+      })()}
     </div>
   );
 }

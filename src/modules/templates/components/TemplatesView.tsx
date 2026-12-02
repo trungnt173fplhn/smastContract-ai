@@ -13,6 +13,7 @@ import {
 import type { ContractType } from '@prisma/client';
 import type { SessionActor } from '@/core/security/rbac';
 import { getContractTypeLabel, getDefaultClauses, type ContractClause } from '@/modules/contracts/contract.domain';
+import { PaginationBar, paginateItems } from '@/shared/components/PaginationBar';
 
 export interface TemplateItem {
   id: string;
@@ -47,6 +48,9 @@ export function TemplatesView({
   const router = useRouter();
   const isHr = actor.role === 'HR';
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const pagedTemplates = paginateItems(templates, page, pageSize);
   const [showCreate, setShowCreate] = useState(false);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -303,7 +307,7 @@ export function TemplatesView({
 
       {/* Templates Grid */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        {templates.map((tpl) => (
+        {pagedTemplates.items.map((tpl) => (
           <div
             key={tpl.id}
             className="rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] p-5 space-y-3"
@@ -373,6 +377,18 @@ export function TemplatesView({
           </div>
         ))}
       </div>
+
+      <PaginationBar
+        totalItems={templates.length}
+        currentPage={pagedTemplates.safePage}
+        pageSize={pageSize}
+        onPageChange={setPage}
+        onPageSizeChange={(size) => {
+          setPageSize(size);
+          setPage(1);
+        }}
+        itemLabel="mẫu hợp đồng"
+      />
 
       {/* Edit Modal */}
       {editingId && editForm && (

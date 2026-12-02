@@ -18,6 +18,7 @@ import {
 import type { SessionActor } from '@/core/security/rbac';
 import type { PolicyAiAnalysisResult, PolicyScanSummary } from '@/modules/policy-radar/policy-radar.types';
 import type { PolicyBlastContractItem } from '@/modules/policy-radar/policy-action.service';
+import { PaginationBar, paginateItems } from '@/shared/components/PaginationBar';
 
 export interface PolicySourceRow {
   id: string;
@@ -65,6 +66,10 @@ export function PolicyRadarView({
   const router = useRouter();
   const [tab, setTab] = useState<'updates' | 'sources'>('updates');
   const [impactFilter, setImpactFilter] = useState<'ALL' | 'HIGH' | 'MEDIUM' | 'LOW'>('ALL');
+  const [updatesPage, setUpdatesPage] = useState(1);
+  const [updatesPageSize, setUpdatesPageSize] = useState(10);
+  const [sourcesPage, setSourcesPage] = useState(1);
+  const [sourcesPageSize, setSourcesPageSize] = useState(10);
   const [scanning, setScanning] = useState(false);
   const [hydrated, setHydrated] = useState(false);
 
@@ -235,6 +240,9 @@ export function PolicyRadarView({
     }
   }
 
+  const pagedUpdates = paginateItems(filteredUpdates, updatesPage, updatesPageSize);
+  const pagedSources = paginateItems(sources, sourcesPage, sourcesPageSize);
+
   return (
     <div className="space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -318,7 +326,10 @@ export function PolicyRadarView({
               <button
                 key={lvl}
                 type="button"
-                onClick={() => setImpactFilter(lvl)}
+                onClick={() => {
+                  setImpactFilter(lvl);
+                  setUpdatesPage(1);
+                }}
                 className={`min-h-[36px] cursor-pointer rounded-xl border px-3 text-xs font-semibold ${
                   impactFilter === lvl
                     ? 'border-blue-600 bg-blue-900 text-white dark:bg-blue-600'
@@ -331,7 +342,7 @@ export function PolicyRadarView({
           </div>
 
           <div className="space-y-3">
-            {filteredUpdates.map((u) => {
+            {pagedUpdates.items.map((u) => {
               const highlighted = highlightId === u.id;
               return (
                 <div
@@ -520,6 +531,18 @@ export function PolicyRadarView({
               );
             })}
           </div>
+
+          <PaginationBar
+            totalItems={filteredUpdates.length}
+            currentPage={pagedUpdates.safePage}
+            pageSize={updatesPageSize}
+            onPageChange={setUpdatesPage}
+            onPageSizeChange={(size) => {
+              setUpdatesPageSize(size);
+              setUpdatesPage(1);
+            }}
+            itemLabel="cảnh báo chính sách"
+          />
         </div>
       ) : (
         <div className="space-y-4">
@@ -583,7 +606,7 @@ export function PolicyRadarView({
           </form>
 
           <div className="space-y-3">
-            {sources.map((src) => (
+            {pagedSources.items.map((src) => (
               <div
                 key={src.id}
                 className="flex flex-col gap-3 rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] p-4 sm:flex-row sm:items-center sm:justify-between"
@@ -633,6 +656,18 @@ export function PolicyRadarView({
               </div>
             ))}
           </div>
+
+          <PaginationBar
+            totalItems={sources.length}
+            currentPage={pagedSources.safePage}
+            pageSize={sourcesPageSize}
+            onPageChange={setSourcesPage}
+            onPageSizeChange={(size) => {
+              setSourcesPageSize(size);
+              setSourcesPage(1);
+            }}
+            itemLabel="nguồn chính thống"
+          />
         </div>
       )}
     </div>

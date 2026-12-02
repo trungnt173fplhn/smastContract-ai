@@ -430,6 +430,14 @@ test.describe('Full System Audit — Logic, RBAC, 3 Contract Types & UI/UX Contr
       '/policy-radar',
       '/audit',
     ];
+    const paginatedRoutes = new Set([
+      '/employees',
+      '/contracts',
+      '/signatures',
+      '/templates',
+      '/policy-radar',
+      '/audit',
+    ]);
     for (const route of routesToInspect) {
       await page.goto(route);
       await page.waitForLoadState('networkidle');
@@ -437,6 +445,27 @@ test.describe('Full System Audit — Logic, RBAC, 3 Contract Types & UI/UX Contr
         () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
       );
       expect(overflow, `Overflow on ${route} (${testInfo.project.name})`).toBe(false);
+      if (paginatedRoutes.has(route)) {
+        await expect(
+          page.getByTestId('pagination-bar'),
+          `Expected pagination footer on ${route}`,
+        ).toBeVisible();
+      }
+    }
+
+    if (testInfo.project.name === 'desktop') {
+      await page.goto('/contracts');
+      await page.getByTestId('pagination-size-select').selectOption('5');
+      await expect(page.getByTestId('pagination-bar')).toContainText('1–5');
+      const nextBtn = page.getByTestId('pagination-next-btn');
+      if (await nextBtn.isEnabled()) {
+        await nextBtn.click();
+        await expect(page.getByTestId('pagination-bar')).toContainText('6–');
+      }
+
+      await page.goto('/policy-radar');
+      await page.getByTestId('tab-policy-sources').click();
+      await expect(page.getByTestId('pagination-bar')).toBeVisible();
     }
 
     expect(diag.pageErrors, `Uncaught page errors: ${diag.pageErrors.join(' | ')}`).toEqual([]);

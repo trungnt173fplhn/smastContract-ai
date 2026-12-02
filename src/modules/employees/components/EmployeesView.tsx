@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { CheckCircle2, Download, FilePlus2, Lock, ScanLine, Search, Sparkles, UserPlus, Users } from 'lucide-react';
 import type { SessionActor } from '@/core/security/rbac';
+import { PaginationBar, paginateItems } from '@/shared/components/PaginationBar';
 
 export interface EmployeeRow {
   id: string;
@@ -73,6 +74,8 @@ export function EmployeesView({
   const router = useRouter();
   const [tab, setTab] = useState<'directory' | 'onboarding'>(defaultTab);
   const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [submitting, setSubmitting] = useState(false);
   const [hydrated, setHydrated] = useState(false);
@@ -114,6 +117,8 @@ export function EmployeesView({
       e.departmentName.toLowerCase().includes(q)
     );
   });
+
+  const pagedEmployees = paginateItems(filtered, page, pageSize);
 
   async function handleSubmitOnboarding(e: React.FormEvent) {
     e.preventDefault();
@@ -232,7 +237,10 @@ export function EmployeesView({
               <input
                 type="text"
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setPage(1);
+                }}
                 placeholder="Tìm theo tên, mã NV, phòng ban, chức danh..."
                 className="min-h-[42px] w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-card)] pl-9 pr-3 text-sm outline-none focus:border-blue-500"
               />
@@ -257,7 +265,7 @@ export function EmployeesView({
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border-color)]">
-                {filtered.map((emp) => {
+                {pagedEmployees.items.map((emp) => {
                   const badge = ONBOARDING_BADGE[emp.onboardingStatus] ?? {
                     label: emp.onboardingStatus,
                     cls: 'bg-slate-500/15 text-slate-600',
@@ -313,7 +321,7 @@ export function EmployeesView({
           </div>
 
           <div className="space-y-3 md:hidden">
-            {filtered.map((emp) => {
+            {pagedEmployees.items.map((emp) => {
               const badge = ONBOARDING_BADGE[emp.onboardingStatus] ?? {
                 label: emp.onboardingStatus,
                 cls: 'bg-slate-500/15 text-slate-600',
@@ -365,6 +373,18 @@ export function EmployeesView({
               );
             })}
           </div>
+
+          <PaginationBar
+            totalItems={filtered.length}
+            currentPage={pagedEmployees.safePage}
+            pageSize={pageSize}
+            onPageChange={setPage}
+            onPageSizeChange={(size) => {
+              setPageSize(size);
+              setPage(1);
+            }}
+            itemLabel="nhân sự"
+          />
         </div>
       ) : (
         <form

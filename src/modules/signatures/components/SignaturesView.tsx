@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import type { Role } from '@prisma/client';
 import { ContractStatusBadge, RoleBadge } from '@/shared/components/RoleBadge';
+import { PaginationBar, paginateItems } from '@/shared/components/PaginationBar';
 
 export interface SignatureLedgerItem {
   id: string;
@@ -42,6 +43,8 @@ export interface SignatureLedgerItem {
 export function SignaturesView({ records }: { records: SignatureLedgerItem[] }) {
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState<'ALL' | 'DIRECTOR' | 'EMPLOYEE'>('ALL');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [verifyingId, setVerifyingId] = useState<string | null>(null);
   const [verifyResults, setVerifyResults] = useState<
     Record<string, { valid: boolean; recomputedHash: string }>
@@ -91,7 +94,10 @@ export function SignaturesView({ records }: { records: SignatureLedgerItem[] }) 
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-secondary)]" />
           <input
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
             placeholder="Tìm mã HĐ, nhân viên, người ký, mã xác thực SC-..."
             className="min-h-[42px] w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-card)] pl-9 pr-3 text-sm outline-none focus:border-blue-500"
           />
@@ -112,7 +118,10 @@ export function SignaturesView({ records }: { records: SignatureLedgerItem[] }) 
             <button
               key={t.id}
               type="button"
-              onClick={() => setRoleFilter(t.id as 'ALL' | 'DIRECTOR' | 'EMPLOYEE')}
+              onClick={() => {
+                setRoleFilter(t.id as 'ALL' | 'DIRECTOR' | 'EMPLOYEE');
+                setPage(1);
+              }}
               className={`min-h-[38px] cursor-pointer rounded-xl border px-3 text-xs font-semibold transition ${
                 roleFilter === t.id
                   ? 'border-blue-600 bg-blue-900 text-white dark:bg-blue-600'
@@ -130,8 +139,12 @@ export function SignaturesView({ records }: { records: SignatureLedgerItem[] }) 
           Chưa có bản ghi ký số nào phù hợp bộ lọc.
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          {filtered.map((sig) => {
+        (() => {
+          const paged = paginateItems(filtered, page, pageSize);
+          return (
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                {paged.items.map((sig) => {
             const verify = verifyResults[sig.id];
             return (
               <div
@@ -243,7 +256,18 @@ export function SignaturesView({ records }: { records: SignatureLedgerItem[] }) 
               </div>
             );
           })}
-        </div>
+              </div>
+              <PaginationBar
+                totalItems={filtered.length}
+                currentPage={paged.safePage}
+                pageSize={pageSize}
+                onPageChange={setPage}
+                onPageSizeChange={setPageSize}
+                itemLabel="chứng từ ký"
+              />
+            </div>
+          );
+        })()
       )}
     </div>
   );
