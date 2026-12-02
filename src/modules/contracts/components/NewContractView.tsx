@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Eye, FilePlus2, Lock, Plus, Send, ShieldCheck, Trash2 } from 'lucide-react';
+import { ArrowLeft, FilePlus2, Lock, Plus, Send, ShieldCheck, Trash2 } from 'lucide-react';
 import type { ContractType } from '@prisma/client';
 import {
   getContractTypeLabel,
@@ -536,36 +536,31 @@ export function NewContractView({
           />
         </div>
 
-        <div className="flex flex-col gap-2.5 border-t border-[var(--border-color)] pt-4 sm:flex-row sm:justify-end">
-          <button
-            type="button"
-            disabled={submitting || !employeeId}
-            onClick={() => handleSubmit(false)}
-            className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-[var(--border-color)] bg-[var(--bg-page)] px-4 text-xs font-semibold hover:bg-[var(--bg-muted)] disabled:opacity-60"
-          >
-            <FilePlus2 className="h-4 w-4" />
-            Lưu Bản Nháp
-          </button>
-          <button
-            type="button"
-            disabled={submitting || !employeeId}
-            onClick={openPreLockPdfModal}
-            data-testid="preview-pdf-btn"
-            className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 text-xs font-semibold text-amber-800 hover:bg-amber-500/20 dark:text-amber-300 disabled:opacity-60"
-          >
-            <Eye className="h-4 w-4" />
-            Xem trước PDF (Trước mã hóa)
-          </button>
-          <button
-            type="button"
-            disabled={submitting || !employeeId}
-            onClick={openPreLockPdfModal}
-            data-testid="submit-new-contract-btn"
-            className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-xl bg-blue-900 px-5 text-xs font-semibold text-white hover:bg-blue-800 dark:bg-blue-600 disabled:opacity-60"
-          >
-            <Send className="h-4 w-4" />
-            Khóa SHA-256 & Trình Giám đốc Ký số
-          </button>
+        <div className="flex flex-col gap-2.5 border-t border-[var(--border-color)] pt-4 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-[11px] text-[var(--text-secondary)]">
+            Bấm <strong>Khóa SHA-256 & Trình Giám đốc Ký số</strong> sẽ mở <strong>bản xem trước PDF</strong> trước — chỉ khi bấm <strong>Duyệt</strong> bên trong mới khóa mã hóa.
+          </p>
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              disabled={submitting || !employeeId}
+              onClick={() => handleSubmit(false)}
+              className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-[var(--border-color)] bg-[var(--bg-page)] px-4 text-xs font-semibold hover:bg-[var(--bg-muted)] disabled:opacity-60"
+            >
+              <FilePlus2 className="h-4 w-4" />
+              Lưu Bản Nháp
+            </button>
+            <button
+              type="button"
+              disabled={submitting || !employeeId}
+              onClick={openPreLockPdfModal}
+              data-testid="submit-new-contract-btn"
+              className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-xl bg-blue-900 px-5 text-xs font-semibold text-white hover:bg-blue-800 dark:bg-blue-600 disabled:opacity-60"
+            >
+              <Send className="h-4 w-4" />
+              Khóa SHA-256 & Trình Giám đốc Ký số
+            </button>
+          </div>
         </div>
       </div>
 

@@ -11,7 +11,6 @@ import {
   Clock,
   Download,
   Edit3,
-  Eye,
   FileCheck2,
   GitBranch,
   Lock,
@@ -736,18 +735,8 @@ export function ContractDetailView({
             <div className="rounded-2xl border border-blue-500/40 bg-[var(--bg-card)] p-4 space-y-3">
               <h2 className="text-sm font-bold">Thao tác HR (Bản Nháp / Cần chỉnh sửa)</h2>
               <p className="text-xs text-[var(--text-secondary)]">
-                Hợp đồng đang mở chỉnh sửa. Xem lại đúng bản PDF trước khi bấm khóa SHA-256 và trình Giám đốc ký số.
+                Bấm nút bên dưới để mở <strong>bản xem trước PDF A4</strong> trước — chỉ khi bạn bấm <strong>Duyệt & Khóa SHA-256</strong> trong cửa sổ xem trước thì hệ thống mới khóa mã hóa.
               </p>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={openDetailPdfReviewModal}
-                data-testid="detail-preview-pdf-btn"
-                className="flex min-h-[40px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 text-xs font-semibold text-amber-800 hover:bg-amber-500/20 dark:text-amber-300"
-              >
-                <Eye className="h-4 w-4" />
-                Xem trước PDF (Trước khi mã hóa)
-              </button>
               <button
                 type="button"
                 disabled={busy}

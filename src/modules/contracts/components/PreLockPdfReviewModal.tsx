@@ -1,6 +1,5 @@
 'use client';
 
-import { useEffect, useState } from 'react';
 import { CheckCircle2, ExternalLink, FileText, Lock, ShieldCheck, X } from 'lucide-react';
 
 export interface PreLockSummary {
@@ -27,7 +26,7 @@ export function PreLockPdfReviewModal({
   pdfError,
   submittingLock,
   onConfirmLock,
-  lockButtonLabel = 'Xác nhận Mã hóa SHA-256 & Trình Giám đốc',
+  lockButtonLabel = 'Duyệt & Khóa SHA-256 Trình Giám đốc',
 }: {
   open: boolean;
   onClose: () => void;
@@ -40,14 +39,6 @@ export function PreLockPdfReviewModal({
   onConfirmLock?: () => Promise<void> | void;
   lockButtonLabel?: string;
 }) {
-  const [checked, setChecked] = useState(false);
-
-  useEffect(() => {
-    if (open) {
-      setChecked(false);
-    }
-  }, [open, pdfUrl]);
-
   if (!open) return null;
 
   return (
@@ -167,24 +158,13 @@ export function PreLockPdfReviewModal({
 
         {/* Footer */}
         <div className="flex flex-col gap-3 border-t border-[var(--border-color)] bg-[var(--bg-page)] px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between">
-          {onConfirmLock ? (
-            <label className="flex cursor-pointer items-center gap-2.5 text-xs font-medium text-[var(--text-primary)]">
-              <input
-                type="checkbox"
-                checked={checked}
-                onChange={(e) => setChecked(e.target.checked)}
-                data-testid="confirm-pdf-reviewed-checkbox"
-                className="h-4 w-4 rounded accent-blue-700"
-              />
-              <span>
-                Tôi đã xem lại bản PDF trên và xác nhận số liệu khớp 100% trước khi khóa mã hóa SHA-256.
-              </span>
-            </label>
-          ) : (
-            <span className="text-xs text-[var(--text-secondary)]">
-              Đây là bản PDF xem trước trước khi khóa chữ ký điện tử.
+          <div className="flex items-center gap-2 text-xs text-amber-700 dark:text-amber-300 font-medium">
+            <ShieldCheck className="h-4 w-4 shrink-0" />
+            <span>
+              Trạng thái: <strong>Chưa khóa SHA-256</strong> — Xem kỹ bản PDF rồi bấm{' '}
+              <strong>Duyệt & Khóa SHA-256</strong> để chốt trình Giám đốc.
             </span>
-          )}
+          </div>
 
           <div className="flex flex-wrap items-center justify-end gap-2">
             <button
@@ -197,10 +177,10 @@ export function PreLockPdfReviewModal({
             {onConfirmLock && (
               <button
                 type="button"
-                disabled={!checked || loadingPdf || Boolean(pdfError) || submittingLock}
+                disabled={loadingPdf || Boolean(pdfError) || submittingLock}
                 onClick={onConfirmLock}
                 data-testid="confirm-lock-sha256-btn"
-                className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-xl bg-blue-900 px-4 text-xs font-semibold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-blue-600"
+                className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-xs font-semibold text-white hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <Lock className="h-3.5 w-3.5" />
                 <CheckCircle2 className="h-3.5 w-3.5" />

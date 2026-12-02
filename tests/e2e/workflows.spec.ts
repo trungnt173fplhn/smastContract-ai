@@ -193,7 +193,6 @@ test.describe('Smart Contract AI — Auth, Multi-screen & Full Workflows', () =>
     await expect(page.getByTestId('prelock-pdf-modal')).toBeVisible({ timeout: 15000 });
     await expect(page.getByTestId('prelock-pdf-iframe')).toBeVisible({ timeout: 15000 });
 
-    await page.getByTestId('confirm-pdf-reviewed-checkbox').check();
     await page.getByTestId('confirm-lock-sha256-btn').click();
 
     await expect(page).toHaveURL(/\/contracts\/(?!new$).+/, { timeout: 15000 });
